@@ -497,6 +497,51 @@
     35% { opacity: 1; transform: rotate(-6deg) scale(0.92); }
     39%, 100% { opacity: 1; transform: rotate(-6deg) scale(1); }
   }
+  /* 節日小印：節日（或節日前的上班日）打卡時，在主章旁多蓋一個 */
+  .seal {
+    --rot: 12deg;
+    position: absolute;
+    width: 30px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid #d70015;
+    border-radius: 50%;
+    font-size: 16px;
+    line-height: 1;
+    transform: rotate(var(--rot));
+  }
+  .seal[hidden] { display: none; }
+  /* 春節：紅底金字的倒「福」 */
+  .seal.fu {
+    --rot: 180deg;
+    border-radius: 4px;
+    background: #d70015;
+    color: #ffd60a;
+    font-family: serif;
+    font-weight: 700;
+    font-size: 18px;
+  }
+  .tc-seal {
+    top: 58px; /* 主章右下方，卡片退出後仍在露出的範圍內 */
+    right: 8px;
+    width: 26px;
+    height: 26px;
+    font-size: 14px;
+    opacity: 0;
+  }
+  .machine.punching .tc-seal { animation: tc-seal 1.6s forwards; }
+  /* 卡片退出（65%）後再補蓋，整個小印都看得到 */
+  @keyframes tc-seal {
+    0%, 64% { opacity: 0; transform: rotate(var(--rot)) scale(1.8); }
+    67% { opacity: 1; transform: rotate(var(--rot)) scale(0.9); }
+    71%, 100% { opacity: 1; transform: rotate(var(--rot)) scale(1); }
+  }
+  .result-seal {
+    bottom: 16px;
+    left: 16px;
+  }
 </style>
 </head>
 <body>
@@ -538,6 +583,7 @@
       <li>LATE：09:30 後上班（遲到）</li>
       <li>辛苦了：18:30 後下班</li>
       <li>週末快樂：週五下班</li>
+      <li>節日當天（或節日前的上班日）打卡，旁邊多蓋一個節日小印</li>
     </ul>
     <strong>操作</strong>
     <ul>
@@ -559,6 +605,7 @@
       <div class="tc-card-line"></div>
       <div class="tc-card-line"></div>
       <div class="tc-stamp stamp" id="tcStamp"></div>
+      <div class="tc-seal seal" id="tcSeal" hidden></div>
     </div>
   </div>
   <div class="machine-slot"></div>
@@ -589,6 +636,7 @@
 <div class="result" id="result">
   <div id="resultText"></div>
   <div class="result-stamp stamp" id="resultStamp"></div>
+  <div class="result-seal seal" id="resultSeal" hidden></div>
 </div>
 <div class="actions" id="actions">
   <button class="btn-line" onclick="sendLine()">傳送 LINE</button>
@@ -596,7 +644,7 @@
 </div>
 
 <script>
-const APP_VERSION = '2.2.0' // 上版時更新，並打同名 git tag（如 v2.2.0）
+const APP_VERSION = '2.3.0' // 上版時更新，並打同名 git tag（如 v2.3.0）
 document.getElementById('helpVersion').textContent = '版本 v' + APP_VERSION
 
 let lastResult = ''
@@ -632,7 +680,7 @@ const LUNAR_DATES = {
 }
 
 const THEMES = {
-  cny:       { sticker: '🧧', greeting: '新年快樂', fx: ['🧧', '🏮', '✨'] },
+  cny:       { sticker: '🧧', greeting: '新年快樂', fx: ['🧧', '🏮', '✨'], seal: '福' },
   lantern:   { sticker: '🏮', greeting: '元宵節快樂', fx: ['🏮', '✨'] },
   newyear:   { sticker: '🎉', greeting: '新年快樂', fx: ['🎉', '🎊', '✨'] },
   valentine: { sticker: '💝', greeting: '情人節快樂', fx: ['💕', '💗'] },
@@ -874,7 +922,9 @@ function punch(type) {
     text: {
       in: 'IN', out: 'OUT', late: 'LATE',
       early: '早鳥★', overtime: '辛苦了', weekend: '週末快樂'
-    }[stampKind] + ' ' + timeStr
+    }[stampKind] + ' ' + timeStr,
+    // 自訂時間依打卡日期判斷節日；否則依目前顯示的主題（含 ?date 預覽）
+    seal: holidaySeal(document.getElementById('useCustom').checked ? now : themeDate())
   }
   // 液晶顯示到秒，與平常的時鐘格式一致（自訂時間沒有秒數，顯示 00）
   playPunchAnimation(timeStr + ':' + String(now.getSeconds()).padStart(2,'0'))
@@ -894,6 +944,7 @@ function playPunchAnimation(lcdTime) {
   const late = lastStamp.kind === 'late'
   stamp.className = 'tc-stamp stamp ' + lastStamp.kind
   stamp.textContent = lastStamp.text
+  setSeal(document.getElementById('tcSeal'), 'tc-seal seal')
 
   // 收起上一次的結果，讓打卡機回到畫面中央，上方才有空間讓卡片插入
   document.getElementById('result').style.display = 'none'
@@ -1103,12 +1154,26 @@ function finishPunchAnimation() {
   playSound(synthPrint, 0)
 }
 
+// 節日主題的小印文字（春節為「福」，其他用節日貼紙），非節日回傳 null
+function holidaySeal(d) {
+  const theme = THEMES[themeKey(d)]
+  return theme.greeting ? (theme.seal || theme.sticker) : null
+}
+
+function setSeal(el, baseClass) {
+  const seal = lastStamp.seal
+  el.hidden = !seal
+  el.className = baseClass + (seal === '福' ? ' fu' : '')
+  el.textContent = seal || ''
+}
+
 function showResult() {
   const result = document.getElementById('result')
   document.getElementById('resultText').textContent = lastResult
   const stamp = document.getElementById('resultStamp')
   stamp.className = 'result-stamp stamp ' + lastStamp.kind
   stamp.textContent = lastStamp.text
+  setSeal(document.getElementById('resultSeal'), 'result-seal seal')
   result.style.display = 'none'
   void result.offsetWidth // 重新觸發時間卡吐出動畫
   result.style.display = 'block'
