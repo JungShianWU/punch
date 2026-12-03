@@ -388,6 +388,63 @@
   .stamp.in { color: #2fb24c; }
   .stamp.out { color: #e0332a; }
   .stamp.late { color: #d70015; border-style: double; border-width: 4px; }
+  .stamp.early { color: #c99700; }
+  .stamp.overtime { color: #0a7cff; }
+  .stamp.weekend { color: #af52de; }
+  /* 慶祝章（早鳥、週末）的彩帶紙屑 */
+  .confetti {
+    position: fixed;
+    width: 7px;
+    height: 11px;
+    border-radius: 2px;
+    pointer-events: none;
+    z-index: 31;
+  }
+
+  /* 季節／節日主題：機身貼紙、問候語、背景飄落的小圖案 */
+  .theme-fx {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: -1; /* 在頁面背景之上、所有內容之下 */
+  }
+  .theme-fx span {
+    position: absolute;
+    top: -40px;
+    opacity: 0.75;
+    animation: fx-fall linear infinite;
+  }
+  @keyframes fx-fall {
+    0% { transform: translate(0, 0) rotate(0deg); }
+    50% { transform: translate(var(--sway), 55vh) rotate(180deg); }
+    100% { transform: translate(0, calc(100vh + 80px)) rotate(360deg); }
+  }
+  .theme-sticker {
+    position: absolute;
+    top: -14px;
+    left: -10px;
+    font-size: 34px;
+    line-height: 1;
+    transform: rotate(-14deg);
+    filter: drop-shadow(0 2px 3px rgba(0,0,0,0.3));
+    pointer-events: none;
+    z-index: 4;
+  }
+  .help-version {
+    margin-top: 12px;
+    text-align: center;
+    color: #8e8e93;
+    font-size: 13px;
+  }
+  .machine-brand.greeting {
+    color: #ffd60a;
+    font-size: 12px;
+    letter-spacing: 3px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .theme-fx { display: none; }
+  }
   .tc-stamp {
     position: absolute;
     left: 8px;
@@ -399,6 +456,8 @@
     transform: rotate(-6deg);
   }
   .machine.punching .tc-stamp { animation: tc-stamp 1.6s forwards; }
+  /* 含中文的章字較寬，縮小字級才放得進 140px 寬的卡片 */
+  .tc-stamp.early, .tc-stamp.overtime, .tc-stamp.weekend { font-size: 13px; }
   .machine.punching { animation: pm-thump 1.6s forwards; }
   .machine.punching.late { animation: pm-thump-late 1.6s forwards; }
   .machine.punching .lcd { animation: pm-flash 1.6s forwards; }
@@ -442,6 +501,8 @@
 </head>
 <body>
 
+<div class="theme-fx" id="themeFx"></div>
+
 <button class="help-btn" onclick="toggleHelp(true)" aria-label="說明">?</button>
 
 <div class="help-modal" id="helpModal" onclick="if(event.target===this)toggleHelp(false)">
@@ -471,12 +532,20 @@
     <ul>
       <li>勾選後可補登或指定打卡時間</li>
     </ul>
+    <strong>打卡章</strong>
+    <ul>
+      <li>早鳥★：08:30 前上班</li>
+      <li>LATE：09:30 後上班（遲到）</li>
+      <li>辛苦了：18:30 後下班</li>
+      <li>週末快樂：週五下班</li>
+    </ul>
     <strong>操作</strong>
     <ul>
       <li>傳送 LINE：開啟 LINE 分享結果</li>
       <li>拷貝：複製結果到剪貼簿</li>
     </ul>
     <button class="help-close" onclick="toggleHelp(false)">關閉</button>
+    <div class="help-version" id="helpVersion"></div>
   </div>
 </div>
 
@@ -493,7 +562,8 @@
     </div>
   </div>
   <div class="machine-slot"></div>
-  <div class="machine-brand">TIME RECORDER</div>
+  <div class="theme-sticker" id="themeSticker"></div>
+  <div class="machine-brand" id="machineBrand">TIME RECORDER</div>
   <div class="lcd">
     <div class="time" id="clock"><span class="d"></span><span class="colon">:</span><span class="d"></span><span class="colon">:</span><span class="d"></span></div>
     <div class="date" id="dateDisplay"></div>
@@ -526,8 +596,11 @@
 </div>
 
 <script>
+const APP_VERSION = '2.1.0' // 上版時更新，並打同名 git tag（v2.1.0）
+document.getElementById('helpVersion').textContent = '版本 v' + APP_VERSION
+
 let lastResult = ''
-let lastStamp = null // { kind: 'in' | 'out' | 'late', text }
+let lastStamp = null // { kind: 'in' | 'out' | 'late' | 'early' | 'overtime' | 'weekend', text }
 let lcdHold = null   // 打卡動畫期間液晶固定顯示打卡時間（時:分:秒）
 
 // 即時時鐘：只更新數字，冒號 span 固定不動，閃爍節奏才不會被打斷
@@ -546,6 +619,134 @@ function tick() {
 }
 tick()
 setInterval(tick, 1000)
+
+// ===== 季節／台灣節日主題 =====
+// 農曆節日的國曆日期。Intl 的農曆在初一接近午夜的年份會差一天（如 2027、2030 春節），
+// 因此 2026–2030 用官方日期表，表外年份才用 Intl 推算
+const LUNAR_DATES = {
+  2026: { cny: '02-17', duanwu: '06-19', qixi: '08-19', midautumn: '09-25' },
+  2027: { cny: '02-06', duanwu: '06-09', qixi: '08-08', midautumn: '09-15' },
+  2028: { cny: '01-26', duanwu: '05-28', qixi: '08-26', midautumn: '10-03' },
+  2029: { cny: '02-13', duanwu: '06-16', qixi: '08-16', midautumn: '09-22' },
+  2030: { cny: '02-03', duanwu: '06-05', qixi: '08-05', midautumn: '09-12' },
+}
+
+const THEMES = {
+  cny:       { sticker: '🧧', greeting: '新年快樂', fx: ['🧧', '🏮', '✨'] },
+  lantern:   { sticker: '🏮', greeting: '元宵節快樂', fx: ['🏮', '✨'] },
+  newyear:   { sticker: '🎉', greeting: '新年快樂', fx: ['🎉', '🎊', '✨'] },
+  valentine: { sticker: '💝', greeting: '情人節快樂', fx: ['💕', '💗'] },
+  children:  { sticker: '🎈', greeting: '兒童節快樂', fx: ['🎈', '⭐'] },
+  labor:     { sticker: '💪', greeting: '勞動節快樂', fx: ['✨'] },
+  duanwu:    { sticker: '🐉', greeting: '端午節快樂', fx: ['🐉', '🛶'] },
+  qixi:      { sticker: '💕', greeting: '七夕快樂', fx: ['💕', '✨'] },
+  midautumn: { sticker: '🥮', greeting: '中秋節快樂', fx: ['🥮', '🌕', '🐇'] },
+  teacher:   { sticker: '📚', greeting: '教師節快樂', fx: ['📚', '✏️'] },
+  national:  { sticker: '🎆', greeting: '國慶日快樂', fx: ['🎆', '🎇'] },
+  halloween: { sticker: '🎃', greeting: 'HAPPY HALLOWEEN', fx: ['🎃', '👻', '🦇'] },
+  christmas: { sticker: '🎄', greeting: '聖誕快樂', fx: ['❄️', '🎁', '⭐'] },
+  december:  { sticker: '🎅', fx: ['❄️'] },
+  spring:    { sticker: '🌸', fx: ['🌸'] },
+  summer:    { sticker: '🍉', fx: ['✨'] },
+  autumn:    { sticker: '🍁', fx: ['🍁', '🍂'] },
+  winter:    { sticker: '🧣', fx: ['❄️'] },
+}
+
+function daysFrom(d, y, mmdd) {
+  const [m, day] = mmdd.split('-').map(Number)
+  const a = new Date(d.getFullYear(), d.getMonth(), d.getDate())
+  return Math.round((a - new Date(y, m - 1, day)) / 86400000)
+}
+
+function lunarMD(d) {
+  try {
+    const parts = new Intl.DateTimeFormat('en-u-ca-chinese', { month: 'numeric', day: 'numeric' }).formatToParts(d)
+    const m = parts.find(p => p.type === 'month').value
+    // 閏月（如 "5bis"）不算節日
+    return /^\d+$/.test(m) ? { m: +m, d: +parts.find(p => p.type === 'day').value } : null
+  } catch (e) {
+    return null
+  }
+}
+
+function lunarHoliday(d) {
+  const t = LUNAR_DATES[d.getFullYear()]
+  if (t) {
+    const y = d.getFullYear()
+    const cny = daysFrom(d, y, t.cny)
+    if (cny >= -1 && cny <= 4) return 'cny' // 除夕（-1）～初五（初一 +4）
+    if (cny === 14) return 'lantern'
+    if (daysFrom(d, y, t.duanwu) === 0) return 'duanwu'
+    if (daysFrom(d, y, t.qixi) === 0) return 'qixi'
+    if (daysFrom(d, y, t.midautumn) === 0) return 'midautumn'
+    return null
+  }
+  const md = lunarMD(d)
+  const next = lunarMD(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1))
+  if (!md) return null
+  if ((md.m === 1 && md.d <= 5) || (next && next.m === 1 && next.d === 1)) return 'cny'
+  if (md.m === 1 && md.d === 15) return 'lantern'
+  if (md.m === 5 && md.d === 5) return 'duanwu'
+  if (md.m === 7 && md.d === 7) return 'qixi'
+  if (md.m === 8 && md.d === 15) return 'midautumn'
+  return null
+}
+
+function themeKey(d) {
+  const lunar = lunarHoliday(d)
+  if (lunar) return lunar
+  const mmdd = String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+  const fixed = {
+    '12-31': 'newyear', '01-01': 'newyear', '02-14': 'valentine', '04-04': 'children',
+    '05-01': 'labor', '09-28': 'teacher', '10-10': 'national', '10-31': 'halloween',
+    '12-24': 'christmas', '12-25': 'christmas',
+  }[mmdd]
+  if (fixed) return fixed
+  const month = d.getMonth() + 1
+  if (month === 12) return 'december'
+  if (month >= 3 && month <= 5) return 'spring'
+  if (month >= 6 && month <= 8) return 'summer'
+  if (month >= 9 && month <= 11) return 'autumn'
+  return 'winter'
+}
+
+// 網址加 ?date=2026-02-17 可預覽該日的主題
+function themeDate() {
+  const q = new URLSearchParams(location.search).get('date')
+  const m = q && q.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date()
+}
+
+let appliedThemeDay = null
+function applyTheme() {
+  const d = themeDate()
+  const day = d.toDateString()
+  if (day === appliedThemeDay) return
+  appliedThemeDay = day
+  const theme = THEMES[themeKey(d)]
+
+  document.getElementById('themeSticker').textContent = theme.sticker
+  const brand = document.getElementById('machineBrand')
+  brand.textContent = theme.greeting || 'TIME RECORDER'
+  brand.classList.toggle('greeting', !!theme.greeting)
+
+  const fx = document.getElementById('themeFx')
+  fx.innerHTML = ''
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  for (let i = 0; i < 12; i++) {
+    const span = document.createElement('span')
+    const dur = 9 + Math.random() * 9
+    span.textContent = theme.fx[i % theme.fx.length]
+    span.style.left = (Math.random() * 100) + '%'
+    span.style.fontSize = (14 + Math.random() * 12) + 'px'
+    span.style.animationDuration = dur + 's'
+    span.style.animationDelay = (-Math.random() * dur) + 's'
+    span.style.setProperty('--sway', ((Math.random() - 0.5) * 80) + 'px')
+    fx.appendChild(span)
+  }
+}
+applyTheme()
+setInterval(applyTheme, 60000) // 跨日時自動換主題
 
 function fmt(m) {
   return String(Math.floor(m/60)).padStart(2,'0') + ':' + String(m%60).padStart(2,'0')
@@ -609,12 +810,17 @@ function punch(type) {
   let stampKind = type
   if (type === 'out') {
     lastResult = '下班打卡：' + dateStr + ' ' + timeStr
+    // 週五下班蓋「週末快樂」；其他天 18:30 後下班（一定已過加班起算）蓋「辛苦了」
+    const outMin = now.getHours() * 60 + now.getMinutes()
+    if (now.getDay() === 5) stampKind = 'weekend'
+    else if (outMin >= 1110) stampKind = 'overtime'
   } else {
     const totalMin = now.getHours() * 60 + now.getMinutes()
     const effectiveStart = Math.max(totalMin, 510)
     const late = totalMin > 570
 
     lastResult = '上班打卡：' + dateStr + ' ' + timeStr
+    if (totalMin < 510) stampKind = 'early'
 
     if (late) {
       stampKind = 'late'
@@ -634,7 +840,10 @@ function punch(type) {
 
   lastStamp = {
     kind: stampKind,
-    text: { in: 'IN', out: 'OUT', late: 'LATE' }[stampKind] + ' ' + timeStr
+    text: {
+      in: 'IN', out: 'OUT', late: 'LATE',
+      early: '早鳥★', overtime: '辛苦了', weekend: '週末快樂'
+    }[stampKind] + ' ' + timeStr
   }
   // 液晶顯示到秒，與平常的時鐘格式一致（自訂時間沒有秒數，顯示 00）
   playPunchAnimation(timeStr + ':' + String(now.getSeconds()).padStart(2,'0'))
@@ -642,6 +851,7 @@ function punch(type) {
 
 let punchAnimTimer = null
 let vibrateTimer = null
+let confettiTimer = null
 
 function playPunchAnimation(lcdTime) {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -668,6 +878,13 @@ function playPunchAnimation(lcdTime) {
   document.getElementById('punchBlocker').classList.add('show')
 
   playSound(synthClunk, 0.53)
+  // 慶祝章：蓋章時噴彩帶並「叮～」一聲
+  const celebrate = lastStamp.kind === 'early' || lastStamp.kind === 'weekend'
+  clearTimeout(confettiTimer)
+  if (celebrate) {
+    playSound(synthChime, 0.62)
+    confettiTimer = setTimeout(burstConfetti, 530)
+  }
   clearTimeout(vibrateTimer)
   if (navigator.vibrate) {
     vibrateTimer = setTimeout(() => navigator.vibrate(late ? [40, 60, 30, 40, 30] : 40), 530)
@@ -800,10 +1017,52 @@ function synthPrint(ctx, t) {
   motor.stop(t + dur)
 }
 
+// 「叮～」鈴聲：慶祝章（早鳥、週末）
+function synthChime(ctx, t) {
+  [[1568, 0], [2093, 0.12]].forEach(([freq, offset]) => {
+    const start = t + offset
+    const osc = ctx.createOscillator()
+    osc.type = 'sine'
+    osc.frequency.value = freq
+    const g = ctx.createGain()
+    g.gain.setValueAtTime(0.001, start)
+    g.gain.exponentialRampToValueAtTime(0.35, start + 0.01)
+    g.gain.exponentialRampToValueAtTime(0.001, start + 1)
+    osc.connect(g).connect(ctx.destination)
+    osc.start(start)
+    osc.stop(start + 1)
+  })
+}
+
+// 從插卡口噴出彩帶紙屑
+function burstConfetti() {
+  const slot = document.querySelector('.machine-slot').getBoundingClientRect()
+  const x0 = slot.left + slot.width / 2
+  const colors = ['#ff3b30', '#ffcc00', '#34c759', '#007aff', '#af52de', '#ff9500']
+  for (let i = 0; i < 30; i++) {
+    const p = document.createElement('div')
+    p.className = 'confetti'
+    p.style.left = x0 + 'px'
+    p.style.top = slot.top + 'px'
+    p.style.background = colors[i % colors.length]
+    document.body.appendChild(p)
+    const dx = (Math.random() - 0.5) * 280
+    const up = 80 + Math.random() * 130
+    const spin = (Math.random() - 0.5) * 720
+    p.animate([
+      { transform: 'translate(-50%, 0) rotate(0deg)', opacity: 1 },
+      { transform: `translate(calc(-50% + ${dx * 0.6}px), ${-up}px) rotate(${spin / 2}deg)`, opacity: 1, offset: 0.35 },
+      { transform: `translate(calc(-50% + ${dx}px), ${up * 0.5}px) rotate(${spin}deg)`, opacity: 0 }
+    ], { duration: 1300 + Math.random() * 400, easing: 'cubic-bezier(0.2, 0.6, 0.4, 1)' })
+      .onfinish = () => p.remove()
+  }
+}
+
 // 動畫結束或使用者點擊略過
 function finishPunchAnimation() {
   clearTimeout(punchAnimTimer)
   clearTimeout(vibrateTimer)
+  clearTimeout(confettiTimer)
   punchAnimTimer = null
   document.getElementById('machine').classList.remove('punching', 'late', 'finishing')
   document.getElementById('punchBlocker').classList.remove('show')
