@@ -596,7 +596,7 @@
 </div>
 
 <script>
-const APP_VERSION = '2.1.0' // 上版時更新，並打同名 git tag（v2.1.0）
+const APP_VERSION = '2.2.0' // 上版時更新，並打同名 git tag（如 v2.2.0）
 document.getElementById('helpVersion').textContent = '版本 v' + APP_VERSION
 
 let lastResult = ''
@@ -692,6 +692,21 @@ function lunarHoliday(d) {
   return null
 }
 
+// 行政院人事行政總處「政府行政機關辦公日曆表」：off＝平日放假、work＝週末補班（MMDD）
+// 資料來源：政府資料開放平台 dataset 14718。表外年份只以週末判斷
+const OFFICIAL_CALENDAR = {
+  2026: { off: '0101 0216 0217 0218 0219 0220 0227 0403 0406 0501 0619 0925 0928 1009 1026 1225', work: '' },
+  2027: { off: '0101 0204 0205 0208 0209 0210 0301 0405 0406 0430 0609 0915 0928 1011 1025 1224 1231', work: '' },
+}
+
+function isWorkday(d) {
+  const mmdd = String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0')
+  const cal = OFFICIAL_CALENDAR[d.getFullYear()]
+  const weekend = d.getDay() === 0 || d.getDay() === 6
+  if (!cal) return !weekend
+  return weekend ? cal.work.split(' ').includes(mmdd) : !cal.off.split(' ').includes(mmdd)
+}
+
 // 當天的節日主題（農曆優先），沒有則回傳 null
 function holidayKey(d) {
   const lunar = lunarHoliday(d)
@@ -707,6 +722,17 @@ function holidayKey(d) {
 function themeKey(d) {
   const today = holidayKey(d)
   if (today) return today
+  // 節日碰到放假日時，在放假前最後一個上班日（以及連假中節日前的放假日，如小年夜）先顯示：
+  // 檢查到下一個上班日之前的所有放假日，取優先序最高（THEMES 中越前面越優先）的節日
+  const order = Object.keys(THEMES)
+  let best = null
+  for (let i = 1; i <= 14; i++) {
+    const e = new Date(d.getFullYear(), d.getMonth(), d.getDate() + i)
+    if (isWorkday(e)) break
+    const k = holidayKey(e)
+    if (k && (!best || order.indexOf(k) < order.indexOf(best))) best = k
+  }
+  if (best) return best
   const month = d.getMonth() + 1
   if (month === 12) return 'december'
   if (month >= 3 && month <= 5) return 'spring'
