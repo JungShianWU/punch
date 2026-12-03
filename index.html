@@ -236,14 +236,15 @@
     display: none;
     margin-top: 10px;
     gap: 8px;
+    flex-wrap: wrap; /* 窄螢幕放不下兩欄時，日期與時間各占一行，避免被截斷 */
   }
   .custom-time-body.show {
     display: flex;
   }
   .custom-time-body input {
-    flex: 1;
+    flex: 1 1 140px; /* 兩欄都至少 140px 才排同一行，否則換行 */
     min-width: 0;
-    padding: 10px;
+    padding: 10px 8px;
     border: 1px solid #48484a;
     border-radius: 10px;
     font-size: 16px;
