@@ -355,6 +355,10 @@ function punch(type) {
     }
   }
 
+  showResult()
+}
+
+function showResult() {
   document.getElementById('result').textContent = lastResult
   document.getElementById('result').style.display = 'block'
   document.getElementById('actions').style.display = 'flex'
