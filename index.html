@@ -711,6 +711,55 @@ function synthClunk(ctx, t) {
   osc.stop(t + 0.12)
 }
 
+// 「滋滋」列印聲：時間卡出紙（點陣印表機的針頭聲 + 送紙馬達聲），長度對齊出紙動畫
+function synthPrint(ctx, t) {
+  const dur = 1.1
+  // 共用一段白噪音，每個針頭聲從不同位置取一小段
+  const noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
+  const data = noiseBuf.getChannelData(0)
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+
+  const out = ctx.createGain()
+  out.gain.value = 0.8
+  out.connect(ctx.destination)
+
+  // 針頭聲：快速連續的短促「滋」，每 4 下停頓一下像換行
+  let at = t
+  let n = 0
+  while (at < t + dur - 0.03) {
+    const src = ctx.createBufferSource()
+    src.buffer = noiseBuf
+    const bp = ctx.createBiquadFilter()
+    bp.type = 'bandpass'
+    bp.frequency.value = 2800 + Math.random() * 800
+    bp.Q.value = 3
+    const g = ctx.createGain()
+    g.gain.setValueAtTime(0.5 + Math.random() * 0.3, at)
+    g.gain.exponentialRampToValueAtTime(0.001, at + 0.018)
+    src.connect(bp).connect(g).connect(out)
+    src.start(at, Math.random() * 0.9, 0.02)
+    n++
+    at += n % 4 === 0 ? 0.07 : 0.032
+  }
+
+  // 送紙馬達：低沉的嗡聲，淡入淡出
+  const motor = ctx.createOscillator()
+  motor.type = 'square'
+  motor.frequency.setValueAtTime(95, t)
+  motor.frequency.linearRampToValueAtTime(110, t + dur)
+  const lp = ctx.createBiquadFilter()
+  lp.type = 'lowpass'
+  lp.frequency.value = 500
+  const mg = ctx.createGain()
+  mg.gain.setValueAtTime(0.001, t)
+  mg.gain.exponentialRampToValueAtTime(0.12, t + 0.08)
+  mg.gain.setValueAtTime(0.12, t + dur - 0.15)
+  mg.gain.exponentialRampToValueAtTime(0.001, t + dur)
+  motor.connect(lp).connect(mg).connect(out)
+  motor.start(t)
+  motor.stop(t + dur)
+}
+
 // 動畫結束或使用者點擊略過
 function finishPunchAnimation() {
   clearTimeout(punchAnimTimer)
@@ -718,6 +767,7 @@ function finishPunchAnimation() {
   punchAnimTimer = null
   document.getElementById('punchOverlay').classList.remove('show', 'fade')
   showResult()
+  playSound(synthPrint, 0)
 }
 
 function showResult() {
