@@ -300,9 +300,9 @@
     top: -60px;
     left: 0;
     right: 0;
-    height: 178px;
+    height: 181px; /* 下緣對齊插卡口中線（機身 110px + 插卡口 8px + 半高 3px） */
     overflow: hidden;
-    z-index: 1;
+    z-index: 3; /* 疊在機身前，卡片看起來是插進插卡口而不是消失在機身上緣後面 */
   }
   .pm-card {
     position: absolute;
@@ -358,7 +358,7 @@
     padding: 22px 16px 16px;
     box-shadow: 0 10px 24px rgba(0,0,0,0.25);
   }
-  .punch-overlay.show .pm-body { animation: pm-thump 1.6s forwards; }
+  .punch-overlay.show .punch-machine { animation: pm-thump 1.6s forwards; }
   .pm-slot {
     position: absolute;
     top: 8px;
