@@ -153,6 +153,12 @@
     animation: card-out 1.2s cubic-bezier(0.3, 0.6, 0.4, 1);
   }
   #resultText { white-space: pre-line; }
+  /* 隨機彩蛋小語 */
+  .result-quote {
+    color: #8e8e93;
+    font-size: 13px;
+    font-style: italic;
+  }
   /* 撕紙鋸齒下緣 */
   .result::after {
     content: '';
@@ -584,6 +590,7 @@
       <li>辛苦了：18:30 後下班</li>
       <li>週末快樂：週五下班</li>
       <li>節日當天（或節日前的上班日）打卡，旁邊多蓋一個節日小印</li>
+      <li>沒有節日時，打卡偶爾會有隨機彩蛋（小印、小語、彩帶）</li>
     </ul>
     <strong>操作</strong>
     <ul>
@@ -635,6 +642,7 @@
 
 <div class="result" id="result">
   <div id="resultText"></div>
+  <div class="result-quote" id="resultQuote" hidden></div>
   <div class="result-stamp stamp" id="resultStamp"></div>
   <div class="result-seal seal" id="resultSeal" hidden></div>
 </div>
@@ -644,7 +652,7 @@
 </div>
 
 <script>
-const APP_VERSION = '2.3.0' // 上版時更新，並打同名 git tag（如 v2.3.0）
+const APP_VERSION = '2.4.0' // 上版時更新，並打同名 git tag（如 v2.4.0）
 document.getElementById('helpVersion').textContent = '版本 v' + APP_VERSION
 
 let lastResult = ''
@@ -796,6 +804,23 @@ function themeDate() {
   return m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date()
 }
 
+// 平常日的背景圖案：以日期為種子，40% 的日子沿用季節圖案，其餘從清單隨機挑一組
+const DAILY_FX = [
+  ['☕'], ['🍀'], ['⭐', '✨'], ['🫧'], ['🎵', '🎶'], ['🌻'],
+  ['🐾'], ['🍩'], ['🎈'], ['🪐', '⭐'], ['🐟'], ['🍃'],
+]
+function dailyFx(d, seasonFx) {
+  // mulberry32：同一個日期永遠得到同一串亂數
+  let t = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate()
+  const rnd = () => {
+    t = (t + 0x6D2B79F5) | 0
+    let r = Math.imul(t ^ (t >>> 15), 1 | t)
+    r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296
+  }
+  return rnd() < 0.4 ? seasonFx : DAILY_FX[Math.floor(rnd() * DAILY_FX.length)]
+}
+
 let appliedThemeDay = null
 function applyTheme() {
   const d = themeDate()
@@ -809,13 +834,15 @@ function applyTheme() {
   brand.textContent = theme.greeting || 'TIME RECORDER'
   brand.classList.toggle('greeting', !!theme.greeting)
 
+  // 節日用節日圖案；平常日依日期隨機換一組（同一天固定）
+  const icons = theme.greeting ? theme.fx : dailyFx(d, theme.fx)
   const fx = document.getElementById('themeFx')
   fx.innerHTML = ''
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
   for (let i = 0; i < 12; i++) {
     const span = document.createElement('span')
     const dur = 9 + Math.random() * 9
-    span.textContent = theme.fx[i % theme.fx.length]
+    span.textContent = icons[i % icons.length]
     span.style.left = (Math.random() * 100) + '%'
     span.style.fontSize = (14 + Math.random() * 12) + 'px'
     span.style.animationDuration = dur + 's'
@@ -924,8 +951,11 @@ function punch(type) {
       early: '早鳥★', overtime: '辛苦了', weekend: '週末快樂'
     }[stampKind] + ' ' + timeStr,
     // 自訂時間依打卡日期判斷節日；否則依目前顯示的主題（含 ?date 預覽）
-    seal: holidaySeal(document.getElementById('useCustom').checked ? now : themeDate())
+    seal: holidaySeal(document.getElementById('useCustom').checked ? now : themeDate()),
+    quote: null,
+    confetti: false,
   }
+  if (!lastStamp.seal) rollSurprise(lastStamp)
   // 液晶顯示到秒，與平常的時鐘格式一致（自訂時間沒有秒數，顯示 00）
   playPunchAnimation(timeStr + ':' + String(now.getSeconds()).padStart(2,'0'))
 }
@@ -961,7 +991,7 @@ function playPunchAnimation(lcdTime) {
 
   playSound(synthClunk, 0.53)
   // 慶祝章：蓋章時噴彩帶並「叮～」一聲
-  const celebrate = lastStamp.kind === 'early' || lastStamp.kind === 'weekend'
+  const celebrate = lastStamp.kind === 'early' || lastStamp.kind === 'weekend' || lastStamp.confetti
   clearTimeout(confettiTimer)
   if (celebrate) {
     playSound(synthChime, 0.62)
@@ -1154,6 +1184,24 @@ function finishPunchAnimation() {
   playSound(synthPrint, 0)
 }
 
+// ===== 沒有節日時的隨機彩蛋 =====
+const SURPRISE_SEALS = ['☕', '🍀', '⭐', '🐱', '🌈', '🍩', '🐶', '🌻', '🎵', '🦄']
+const QUOTES = {
+  in: ['咖啡續命中 ☕', '今天也是準時的一天', '早安，今天也加油！', '又是元氣滿滿的一天'],
+  late: ['深呼吸，明天會更好', '遲到不要緊，平安最重要', '先喝口水再開始吧'],
+  out: ['今天也辛苦了', '下班快樂，好好休息', '關機，回家！', '明天見 👋'],
+}
+const pick = list => list[Math.floor(Math.random() * list.length)]
+
+// 各彩蛋獨立抽籤：小印 40%、小語 35%、彩帶 15%；網址加 ?surprise=all 全部出現（預覽用）
+function rollSurprise(stamp) {
+  const all = new URLSearchParams(location.search).get('surprise') === 'all'
+  const group = { in: 'in', early: 'in', late: 'late' }[stamp.kind] || 'out'
+  if (all || Math.random() < 0.4) stamp.seal = pick(SURPRISE_SEALS)
+  if (all || Math.random() < 0.35) stamp.quote = pick(QUOTES[group])
+  stamp.confetti = all || Math.random() < 0.15
+}
+
 // 節日主題的小印文字（春節為「福」，其他用節日貼紙），非節日回傳 null
 function holidaySeal(d) {
   const theme = THEMES[themeKey(d)]
@@ -1174,6 +1222,9 @@ function showResult() {
   stamp.className = 'result-stamp stamp ' + lastStamp.kind
   stamp.textContent = lastStamp.text
   setSeal(document.getElementById('resultSeal'), 'result-seal seal')
+  const quote = document.getElementById('resultQuote')
+  quote.hidden = !lastStamp.quote
+  quote.textContent = lastStamp.quote || ''
   result.style.display = 'none'
   void result.offsetWidth // 重新觸發時間卡吐出動畫
   result.style.display = 'block'
