@@ -137,11 +137,15 @@
     white-space: pre-line;
     box-shadow: 0 6px 14px rgba(0,0,0,0.12);
     display: none;
-    animation: card-out 0.35s ease-out;
+    animation: card-out 1.2s cubic-bezier(0.3, 0.6, 0.4, 1);
   }
+  /* 像印表機出紙：由上往下逐步露出 */
   @keyframes card-out {
-    from { transform: translateY(-24px); opacity: 0; }
-    to { transform: translateY(0); opacity: 1; }
+    from { transform: translateY(-16px); clip-path: inset(0 -20px 100% -20px); }
+    to { transform: translateY(0); clip-path: inset(0 -20px -20px -20px); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .result { animation: none; }
   }
   .actions {
     margin-top: 16px;
@@ -638,15 +642,43 @@ function playPunchAnimation(type, timeStr) {
 
 let audioCtx = null
 
-// 用 Web Audio 合成「喀嚓」聲，delay 秒後播放（需在點擊事件中呼叫，iOS 才允許發聲）
-function playClunk(delay) {
+// 取得並喚醒 AudioContext（需在使用者操作中呼叫，iOS 才允許發聲）
+function getAudioCtx() {
   const AC = window.AudioContext || window.webkitAudioContext
-  if (!AC) return
+  if (!AC) return null
   if (!audioCtx) audioCtx = new AC()
-  if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {})
-  const ctx = audioCtx
-  const t = ctx.currentTime + delay
+  if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {})
+  return audioCtx
+}
+// 手指一碰畫面就先喚醒音訊，避免第一次打卡時才啟動造成延遲；
+// iOS 不一定把 pointerdown 視為可解鎖音訊的操作，所以一併監聽 touchend／click，直到成功運作才移除
+const unlockEvents = ['pointerdown', 'touchend', 'click']
+function unlockAudio() {
+  const ctx = getAudioCtx()
+  if (!ctx || ctx.state === 'running') {
+    unlockEvents.forEach(e => document.removeEventListener(e, unlockAudio))
+  }
+}
+unlockEvents.forEach(e => document.addEventListener(e, unlockAudio))
 
+// 用 Web Audio 合成「喀嚓」聲，在呼叫後 delay 秒播放，對齊動畫中機身壓下的時間點
+function playClunk(delay) {
+  const ctx = getAudioCtx()
+  if (!ctx) return
+  const calledAt = performance.now()
+  // AudioContext 喚醒需要時間（喚醒前 currentTime 不會前進），
+  // 因此等它真正運作後，再扣掉已經過的時間與輸出延遲來排程
+  const schedule = () => {
+    const elapsed = (performance.now() - calledAt) / 1000
+    const latency = ctx.outputLatency || ctx.baseLatency || 0
+    const t = ctx.currentTime + Math.max(0, delay - elapsed - latency)
+    synthClunk(ctx, t)
+  }
+  if (ctx.state === 'running') schedule()
+  else ctx.resume().then(schedule).catch(() => {})
+}
+
+function synthClunk(ctx, t) {
   // 噪音片段：「喀」短而尖、「嚓」稍長而亮
   function noise(start, dur, freq, gain) {
     const buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * dur), ctx.sampleRate)
