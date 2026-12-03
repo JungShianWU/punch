@@ -83,7 +83,6 @@
     background: repeating-linear-gradient(rgba(0,0,0,0.22) 0 1px, transparent 1px 3px);
   }
   .colon { animation: colon-blink 1s steps(1) infinite; }
-  .time.hold .sec { display: none; }
   @keyframes colon-blink {
     50% { opacity: 0.15; }
   }
@@ -496,7 +495,7 @@
   <div class="machine-slot"></div>
   <div class="machine-brand">TIME RECORDER</div>
   <div class="lcd">
-    <div class="time" id="clock"><span class="d"></span><span class="colon">:</span><span class="d"></span><span class="colon sec">:</span><span class="d sec"></span></div>
+    <div class="time" id="clock"><span class="d"></span><span class="colon">:</span><span class="d"></span><span class="colon">:</span><span class="d"></span></div>
     <div class="date" id="dateDisplay"></div>
   </div>
 
@@ -529,7 +528,7 @@
 <script>
 let lastResult = ''
 let lastStamp = null // { kind: 'in' | 'out' | 'late', text }
-let lcdHold = null   // 打卡動畫期間液晶固定顯示打卡時間
+let lcdHold = null   // 打卡動畫期間液晶固定顯示打卡時間（時:分:秒）
 
 // 即時時鐘：只更新數字，冒號 span 固定不動，閃爍節奏才不會被打斷
 function tick() {
@@ -539,8 +538,7 @@ function tick() {
     String(now.getMinutes()).padStart(2,'0'),
     String(now.getSeconds()).padStart(2,'0')]
   const clock = document.getElementById('clock')
-  clock.querySelectorAll('.d').forEach((el, i) => { el.textContent = parts[i] || '' })
-  clock.classList.toggle('hold', !!lcdHold) // 固定顯示打卡時間時只顯示時:分
+  clock.querySelectorAll('.d').forEach((el, i) => { el.textContent = parts[i] })
   document.getElementById('dateDisplay').textContent =
     now.getFullYear() + '/' +
     String(now.getMonth()+1).padStart(2,'0') + '/' +
@@ -638,13 +636,14 @@ function punch(type) {
     kind: stampKind,
     text: { in: 'IN', out: 'OUT', late: 'LATE' }[stampKind] + ' ' + timeStr
   }
-  playPunchAnimation(timeStr)
+  // 液晶顯示到秒，與平常的時鐘格式一致（自訂時間沒有秒數，顯示 00）
+  playPunchAnimation(timeStr + ':' + String(now.getSeconds()).padStart(2,'0'))
 }
 
 let punchAnimTimer = null
 let vibrateTimer = null
 
-function playPunchAnimation(timeStr) {
+function playPunchAnimation(lcdTime) {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     showResult()
     return
@@ -659,7 +658,7 @@ function playPunchAnimation(timeStr) {
   document.getElementById('result').style.display = 'none'
   document.getElementById('actions').style.display = 'none'
   window.scrollTo(0, 0)
-  lcdHold = timeStr
+  lcdHold = lcdTime
   tick()
 
   machine.classList.remove('punching', 'late', 'finishing')
