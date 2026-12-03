@@ -2,84 +2,164 @@
 <html lang="zh-TW">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="打卡">
 <title>打卡</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
   body {
     font-family: -apple-system, BlinkMacSystemFont, sans-serif;
-    background: #f2f2f7;
+    background: radial-gradient(circle at 50% 30%, #f7f5ef, #e4e1d8);
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     min-height: 100vh;
-    padding: 20px;
+    min-height: 100dvh;
+    padding: calc(56px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+    -webkit-tap-highlight-color: transparent;
+  }
+  button, label { touch-action: manipulation; }
+
+  /* 主畫面：打卡機機身 */
+  .machine {
+    position: relative;
+    width: 100%;
+    max-width: 360px;
+    background: linear-gradient(#5a5a5f, #2c2c2e);
+    border-radius: 28px 28px 20px 20px;
+    padding: 30px 18px 18px;
+    box-shadow:
+      inset 0 2px 0 rgba(255,255,255,0.15),
+      0 16px 32px rgba(0,0,0,0.25);
+  }
+  .machine-slot {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    width: 60%;
+    height: 8px;
+    transform: translateX(-50%);
+    background: #111;
+    border-radius: 4px;
+    box-shadow: 0 1px 0 rgba(255,255,255,0.12);
+  }
+  .machine-brand {
+    text-align: center;
+    color: #aeaeb2;
+    font-size: 11px;
+    letter-spacing: 4px;
+    margin: 4px 0 10px;
+  }
+  .lcd {
+    background: #1b2a1b;
+    border-radius: 12px;
+    padding: 14px 8px 10px;
+    text-align: center;
+    box-shadow: inset 0 3px 8px rgba(0,0,0,0.6);
+    border: 3px solid #1c1c1e;
   }
   .time {
-    font-size: 48px;
-    font-weight: 200;
-    color: #1c1c1e;
-    margin-bottom: 8px;
+    font-family: "Courier New", monospace;
+    font-size: clamp(40px, 13vw, 54px);
+    font-weight: 700;
+    color: #6dff7a;
+    letter-spacing: 2px;
+    line-height: 1.1;
+    text-shadow: 0 0 8px rgba(109,255,122,0.55);
+    font-variant-numeric: tabular-nums;
   }
   .date {
-    font-size: 17px;
-    color: #8e8e93;
-    margin-bottom: 48px;
+    font-family: "Courier New", monospace;
+    font-size: 15px;
+    color: #4fbf5a;
+    margin-top: 4px;
+    letter-spacing: 2px;
+  }
+  .machine-buttons {
+    display: flex;
+    gap: 12px;
+    margin-top: 18px;
   }
   .btn {
-    width: 100%;
-    max-width: 320px;
-    padding: 18px;
-    margin: 8px 0;
+    flex: 1;
+    min-height: 88px;
     border: none;
-    border-radius: 14px;
-    font-size: 20px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: transform 0.1s;
-  }
-  .btn:active { transform: scale(0.96); }
-  .btn-in {
-    background: #34c759;
+    border-radius: 16px;
+    font-size: 19px;
+    font-weight: 700;
     color: white;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    transition: transform 0.08s, box-shadow 0.08s;
+  }
+  .btn small {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 3px;
+    opacity: 0.8;
+  }
+  .btn-in {
+    background: linear-gradient(#4cd964, #2fb24c);
+    box-shadow: 0 6px 0 #1f7a33, 0 8px 12px rgba(0,0,0,0.3);
   }
   .btn-out {
-    background: #ff3b30;
-    color: white;
+    background: linear-gradient(#ff5a4f, #e0332a);
+    box-shadow: 0 6px 0 #9e1f19, 0 8px 12px rgba(0,0,0,0.3);
   }
+  .btn:active { transform: translateY(5px); }
+  .btn-in:active { box-shadow: 0 1px 0 #1f7a33, 0 2px 4px rgba(0,0,0,0.3); }
+  .btn-out:active { box-shadow: 0 1px 0 #9e1f19, 0 2px 4px rgba(0,0,0,0.3); }
+
+  /* 打卡結果：從機器吐出的時間卡 */
   .result {
-    margin-top: 32px;
-    padding: 20px;
-    background: white;
-    border-radius: 14px;
-    width: 100%;
-    max-width: 320px;
-    font-size: 16px;
-    line-height: 1.8;
+    position: relative;
+    width: 92%;
+    max-width: 330px;
+    margin-top: -6px;
+    padding: 22px 18px 18px;
+    background:
+      repeating-linear-gradient(#fffdf5 0 27px, #ebe6d3 27px 28px);
+    background-position: 0 22px;
+    border: 1px solid #e0dccb;
+    border-top: none;
+    border-radius: 0 0 6px 6px;
+    font-size: 15px;
+    line-height: 28px;
     color: #1c1c1e;
     white-space: pre-line;
+    box-shadow: 0 6px 14px rgba(0,0,0,0.12);
     display: none;
+    animation: card-out 0.35s ease-out;
+  }
+  @keyframes card-out {
+    from { transform: translateY(-24px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
   }
   .actions {
     margin-top: 16px;
     display: none;
-    gap: 8px;
+    gap: 10px;
     width: 100%;
-    max-width: 320px;
+    max-width: 360px;
   }
   .actions button {
     flex: 1;
-    padding: 14px;
+    min-height: 48px;
     border: none;
     border-radius: 12px;
     font-size: 16px;
     font-weight: 600;
     cursor: pointer;
   }
+  .actions button:active { transform: scale(0.97); }
   .btn-line {
     background: #06c755;
     color: white;
@@ -88,30 +168,31 @@
     background: #007aff;
     color: white;
   }
+
+  /* 自訂時間：機身下方的設定面板 */
   .custom-time {
-    width: 100%;
-    max-width: 320px;
-    margin-bottom: 16px;
-    background: white;
-    border-radius: 14px;
-    padding: 14px 16px;
+    margin-top: 18px;
+    background: rgba(0,0,0,0.25);
+    border-radius: 12px;
+    padding: 12px 14px;
   }
   .custom-time-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    font-size: 16px;
-    color: #1c1c1e;
+    font-size: 15px;
+    color: #d1d1d6;
     cursor: pointer;
+    min-height: 28px;
   }
   .custom-time-header input[type="checkbox"] {
-    width: 20px;
-    height: 20px;
-    accent-color: #007aff;
+    width: 22px;
+    height: 22px;
+    accent-color: #34c759;
   }
   .custom-time-body {
     display: none;
-    margin-top: 12px;
+    margin-top: 10px;
     gap: 8px;
   }
   .custom-time-body.show {
@@ -119,17 +200,19 @@
   }
   .custom-time-body input {
     flex: 1;
+    min-width: 0;
     padding: 10px;
-    border: 1px solid #d1d1d6;
+    border: 1px solid #48484a;
     border-radius: 10px;
     font-size: 16px;
     font-family: inherit;
-    background: #f2f2f7;
-    color: #1c1c1e;
+    background: #1c1c1e;
+    color: #f2f2f7;
+    color-scheme: dark;
   }
   .help-btn {
     position: fixed;
-    top: 16px;
+    top: calc(12px + env(safe-area-inset-top));
     right: 16px;
     width: 36px;
     height: 36px;
@@ -189,6 +272,145 @@
     font-weight: 600;
     cursor: pointer;
   }
+
+  /* 打卡機動畫 */
+  .punch-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(236,233,224,0.97);
+    align-items: center;
+    justify-content: center;
+    z-index: 30;
+  }
+  .punch-overlay.show { display: flex; }
+  .punch-overlay.fade { animation: pm-fade 0.25s ease-in forwards; }
+  .punch-machine {
+    position: relative;
+    width: 200px;
+    padding-top: 110px;
+  }
+  /* 以插卡口為下緣裁切，卡片插入後不會從機身下方露出 */
+  .pm-card-clip {
+    position: absolute;
+    top: -60px;
+    left: 0;
+    right: 0;
+    height: 178px;
+    overflow: hidden;
+    z-index: 1;
+  }
+  .pm-card {
+    position: absolute;
+    top: 60px;
+    left: 50%;
+    width: 120px;
+    height: 150px;
+    margin-left: -60px;
+    background: #fffdf5;
+    border: 1px solid #e0dccb;
+    border-radius: 4px;
+    padding: 8px;
+    font-size: 10px;
+    color: #8e8e93;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+  }
+  .punch-overlay.show .pm-card { animation: pm-card 1.6s ease-in-out forwards; }
+  .pm-card-title {
+    text-align: center;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: #636366;
+    margin-bottom: 6px;
+  }
+  .pm-card-line {
+    height: 1px;
+    background: #e5e1d0;
+    margin: 9px 0;
+  }
+  .pm-stamp {
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: 14px;
+    padding: 4px 0;
+    border: 2px solid currentColor;
+    border-radius: 4px;
+    text-align: center;
+    font-family: "Courier New", monospace;
+    font-size: 15px;
+    font-weight: 700;
+    opacity: 0;
+    transform: rotate(-6deg);
+  }
+  .pm-stamp.in { color: #34c759; }
+  .pm-stamp.out { color: #ff3b30; }
+  .punch-overlay.show .pm-stamp { animation: pm-stamp 1.6s forwards; }
+  .pm-body {
+    position: relative;
+    z-index: 2;
+    background: linear-gradient(#5a5a5f, #3a3a3c);
+    border-radius: 18px 18px 12px 12px;
+    padding: 22px 16px 16px;
+    box-shadow: 0 10px 24px rgba(0,0,0,0.25);
+  }
+  .punch-overlay.show .pm-body { animation: pm-thump 1.6s forwards; }
+  .pm-slot {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    width: 136px;
+    height: 6px;
+    margin-left: -68px;
+    background: #1c1c1e;
+    border-radius: 3px;
+  }
+  .pm-display {
+    background: #1b2a1b;
+    color: #6dff7a;
+    font-family: "Courier New", monospace;
+    font-size: 32px;
+    font-weight: 700;
+    text-align: center;
+    padding: 10px 0;
+    border-radius: 8px;
+    letter-spacing: 2px;
+    text-shadow: 0 0 6px rgba(109,255,122,0.6);
+  }
+  .punch-overlay.show .pm-display { animation: pm-flash 1.6s forwards; }
+  .pm-label {
+    margin-top: 10px;
+    text-align: center;
+    color: #d1d1d6;
+    font-size: 13px;
+    letter-spacing: 4px;
+  }
+  @keyframes pm-card {
+    0%   { transform: translateY(-40px); opacity: 0; }
+    10%  { transform: translateY(-40px); opacity: 1; }
+    30%  { transform: translateY(95px); }
+    45%  { transform: translateY(95px); }
+    65%  { transform: translateY(-20px); }
+    100% { transform: translateY(-20px); }
+  }
+  @keyframes pm-thump {
+    0%, 30% { transform: translateY(0); }
+    33% { transform: translateY(6px) scale(1.02, 0.97); }
+    38% { transform: translateY(-2px); }
+    43%, 100% { transform: translateY(0); }
+  }
+  @keyframes pm-flash {
+    0%, 32% { filter: brightness(1); }
+    35% { filter: brightness(2); }
+    45%, 100% { filter: brightness(1); }
+  }
+  @keyframes pm-stamp {
+    0%, 33% { opacity: 0; }
+    34%, 100% { opacity: 1; }
+  }
+  @keyframes pm-fade {
+    to { opacity: 0; }
+  }
 </style>
 </head>
 <body>
@@ -231,22 +453,49 @@
   </div>
 </div>
 
-<div class="time" id="clock"></div>
-<div class="date" id="dateDisplay"></div>
-
-<div class="custom-time">
-  <label class="custom-time-header">
-    <span>使用自訂時間</span>
-    <input type="checkbox" id="useCustom" onchange="toggleCustom()">
-  </label>
-  <div class="custom-time-body" id="customBody">
-    <input type="date" id="customDate">
-    <input type="time" id="customTime">
+<div class="punch-overlay" id="punchOverlay" onclick="finishPunchAnimation()">
+  <div class="punch-machine">
+    <div class="pm-card-clip">
+      <div class="pm-card">
+        <div class="pm-card-title">TIME CARD</div>
+        <div class="pm-card-line"></div>
+        <div class="pm-card-line"></div>
+        <div class="pm-card-line"></div>
+        <div class="pm-stamp" id="pmStamp"></div>
+      </div>
+    </div>
+    <div class="pm-body">
+      <div class="pm-slot"></div>
+      <div class="pm-display" id="pmDisplay"></div>
+      <div class="pm-label" id="pmLabel"></div>
+    </div>
   </div>
 </div>
 
-<button class="btn btn-in" onclick="punch('in')">上班打卡</button>
-<button class="btn btn-out" onclick="punch('out')">下班打卡</button>
+<main class="machine">
+  <div class="machine-slot"></div>
+  <div class="machine-brand">TIME RECORDER</div>
+  <div class="lcd">
+    <div class="time" id="clock"></div>
+    <div class="date" id="dateDisplay"></div>
+  </div>
+
+  <div class="machine-buttons">
+    <button class="btn btn-in" onclick="punch('in')">上班打卡<small>IN</small></button>
+    <button class="btn btn-out" onclick="punch('out')">下班打卡<small>OUT</small></button>
+  </div>
+
+  <div class="custom-time">
+    <label class="custom-time-header">
+      <span>使用自訂時間</span>
+      <input type="checkbox" id="useCustom" onchange="toggleCustom()">
+    </label>
+    <div class="custom-time-body" id="customBody">
+      <input type="date" id="customDate">
+      <input type="time" id="customTime">
+    </div>
+  </div>
+</main>
 
 <div class="result" id="result"></div>
 <div class="actions" id="actions">
@@ -355,12 +604,95 @@ function punch(type) {
     }
   }
 
+  playPunchAnimation(type, timeStr)
+}
+
+let punchAnimTimer = null
+let vibrateTimer = null
+
+function playPunchAnimation(type, timeStr) {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    showResult()
+    return
+  }
+  const overlay = document.getElementById('punchOverlay')
+  const stamp = document.getElementById('pmStamp')
+  stamp.className = 'pm-stamp ' + type
+  stamp.textContent = (type === 'in' ? 'IN ' : 'OUT ') + timeStr
+  document.getElementById('pmDisplay').textContent = timeStr
+  document.getElementById('pmLabel').textContent = type === 'in' ? '上班' : '下班'
+
+  overlay.classList.remove('show', 'fade')
+  void overlay.offsetWidth // 重新觸發 CSS 動畫
+  overlay.classList.add('show')
+  playClunk(0.53)
+  clearTimeout(vibrateTimer)
+  if (navigator.vibrate) vibrateTimer = setTimeout(() => navigator.vibrate(40), 530)
+
+  clearTimeout(punchAnimTimer)
+  punchAnimTimer = setTimeout(() => {
+    overlay.classList.add('fade')
+    punchAnimTimer = setTimeout(finishPunchAnimation, 250)
+  }, 1900)
+}
+
+let audioCtx = null
+
+// 用 Web Audio 合成「喀嚓」聲，delay 秒後播放（需在點擊事件中呼叫，iOS 才允許發聲）
+function playClunk(delay) {
+  const AC = window.AudioContext || window.webkitAudioContext
+  if (!AC) return
+  if (!audioCtx) audioCtx = new AC()
+  if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {})
+  const ctx = audioCtx
+  const t = ctx.currentTime + delay
+
+  // 噪音片段：「喀」短而尖、「嚓」稍長而亮
+  function noise(start, dur, freq, gain) {
+    const buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * dur), ctx.sampleRate)
+    const data = buf.getChannelData(0)
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+    const src = ctx.createBufferSource()
+    src.buffer = buf
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'bandpass'
+    filter.frequency.value = freq
+    const g = ctx.createGain()
+    g.gain.setValueAtTime(gain, start)
+    g.gain.exponentialRampToValueAtTime(0.001, start + dur)
+    src.connect(filter).connect(g).connect(ctx.destination)
+    src.start(start)
+  }
+  noise(t, 0.03, 2500, 0.9)
+  noise(t + 0.05, 0.09, 4500, 0.6)
+
+  // 低頻「咚」：機身壓下的厚重感
+  const osc = ctx.createOscillator()
+  const og = ctx.createGain()
+  osc.frequency.setValueAtTime(150, t)
+  osc.frequency.exponentialRampToValueAtTime(50, t + 0.1)
+  og.gain.setValueAtTime(0.7, t)
+  og.gain.exponentialRampToValueAtTime(0.001, t + 0.12)
+  osc.connect(og).connect(ctx.destination)
+  osc.start(t)
+  osc.stop(t + 0.12)
+}
+
+// 動畫結束或使用者點擊略過
+function finishPunchAnimation() {
+  clearTimeout(punchAnimTimer)
+  clearTimeout(vibrateTimer)
+  punchAnimTimer = null
+  document.getElementById('punchOverlay').classList.remove('show', 'fade')
   showResult()
 }
 
 function showResult() {
-  document.getElementById('result').textContent = lastResult
-  document.getElementById('result').style.display = 'block'
+  const result = document.getElementById('result')
+  result.textContent = lastResult
+  result.style.display = 'none'
+  void result.offsetWidth // 重新觸發時間卡吐出動畫
+  result.style.display = 'block'
   document.getElementById('actions').style.display = 'flex'
 }
 
