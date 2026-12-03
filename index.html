@@ -336,7 +336,7 @@
     position: absolute;
     left: 8px;
     right: 8px;
-    bottom: 14px;
+    top: 30px; /* 放在卡片上方，蓋章時卡片露在插卡口外的部分看得到 */
     padding: 4px 0;
     border: 2px solid currentColor;
     border-radius: 4px;
@@ -392,8 +392,8 @@
   @keyframes pm-card {
     0%   { transform: translateY(-40px); opacity: 0; }
     10%  { transform: translateY(-40px); opacity: 1; }
-    30%  { transform: translateY(95px); }
-    45%  { transform: translateY(95px); }
+    30%  { transform: translateY(55px); }
+    45%  { transform: translateY(55px); }
     65%  { transform: translateY(-20px); }
     100% { transform: translateY(-20px); }
   }
@@ -408,9 +408,11 @@
     35% { filter: brightness(2); }
     45%, 100% { filter: brightness(1); }
   }
+  /* 印章由大到小「壓」上卡片，時間點對齊機身壓下與喀嚓聲 */
   @keyframes pm-stamp {
-    0%, 33% { opacity: 0; }
-    34%, 100% { opacity: 1; }
+    0%, 32% { opacity: 0; transform: rotate(-6deg) scale(1.8); }
+    35% { opacity: 1; transform: rotate(-6deg) scale(0.92); }
+    39%, 100% { opacity: 1; transform: rotate(-6deg) scale(1); }
   }
   @keyframes pm-fade {
     to { opacity: 0; }
