@@ -629,7 +629,7 @@ function playPunchAnimation(type, timeStr) {
   overlay.classList.remove('show', 'fade')
   void overlay.offsetWidth // 重新觸發 CSS 動畫
   overlay.classList.add('show')
-  playClunk(0.53)
+  playSound(synthClunk, 0.53)
   clearTimeout(vibrateTimer)
   if (navigator.vibrate) vibrateTimer = setTimeout(() => navigator.vibrate(40), 530)
 
@@ -661,8 +661,8 @@ function unlockAudio() {
 }
 unlockEvents.forEach(e => document.addEventListener(e, unlockAudio))
 
-// 用 Web Audio 合成「喀嚓」聲，在呼叫後 delay 秒播放，對齊動畫中機身壓下的時間點
-function playClunk(delay) {
+// 在呼叫後 delay 秒播放 synth 合成的音效，用來對齊動畫時間點
+function playSound(synth, delay) {
   const ctx = getAudioCtx()
   if (!ctx) return
   const calledAt = performance.now()
@@ -672,12 +672,13 @@ function playClunk(delay) {
     const elapsed = (performance.now() - calledAt) / 1000
     const latency = ctx.outputLatency || ctx.baseLatency || 0
     const t = ctx.currentTime + Math.max(0, delay - elapsed - latency)
-    synthClunk(ctx, t)
+    synth(ctx, t)
   }
   if (ctx.state === 'running') schedule()
   else ctx.resume().then(schedule).catch(() => {})
 }
 
+// 「喀嚓」聲：機身壓下
 function synthClunk(ctx, t) {
   // 噪音片段：「喀」短而尖、「嚓」稍長而亮
   function noise(start, dur, freq, gain) {
