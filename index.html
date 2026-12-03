@@ -692,16 +692,21 @@ function lunarHoliday(d) {
   return null
 }
 
-function themeKey(d) {
+// 當天的節日主題（農曆優先），沒有則回傳 null
+function holidayKey(d) {
   const lunar = lunarHoliday(d)
   if (lunar) return lunar
   const mmdd = String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
-  const fixed = {
+  return {
     '12-31': 'newyear', '01-01': 'newyear', '02-14': 'valentine', '04-04': 'children',
     '05-01': 'labor', '09-28': 'teacher', '10-10': 'national', '10-31': 'halloween',
     '12-24': 'christmas', '12-25': 'christmas',
-  }[mmdd]
-  if (fixed) return fixed
+  }[mmdd] || null
+}
+
+function themeKey(d) {
+  const today = holidayKey(d)
+  if (today) return today
   const month = d.getMonth() + 1
   if (month === 12) return 'december'
   if (month >= 3 && month <= 5) return 'spring'
