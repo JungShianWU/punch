@@ -55,6 +55,8 @@
     margin: 4px 0 10px;
   }
   .lcd {
+    position: relative;
+    overflow: hidden;
     background: #1b2a1b;
     border-radius: 12px;
     padding: 14px 8px 10px;
@@ -71,6 +73,19 @@
     line-height: 1.1;
     text-shadow: 0 0 8px rgba(109,255,122,0.55);
     font-variant-numeric: tabular-nums;
+  }
+  /* 液晶掃描線 */
+  .lcd::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(rgba(0,0,0,0.22) 0 1px, transparent 1px 3px);
+  }
+  .colon { animation: colon-blink 1s steps(1) infinite; }
+  .time.hold .sec { display: none; }
+  @keyframes colon-blink {
+    50% { opacity: 0.15; }
   }
   .date {
     font-family: "Courier New", monospace;
@@ -124,20 +139,42 @@
     width: 92%;
     max-width: 330px;
     margin-top: -6px;
-    padding: 22px 18px 18px;
+    padding: 22px 18px 56px; /* 底部留空間給右下角印章 */
     background:
       repeating-linear-gradient(#fffdf5 0 27px, #ebe6d3 27px 28px);
     background-position: 0 22px;
     border: 1px solid #e0dccb;
     border-top: none;
-    border-radius: 0 0 6px 6px;
+    border-bottom: none;
     font-size: 15px;
     line-height: 28px;
     color: #1c1c1e;
-    white-space: pre-line;
-    box-shadow: 0 6px 14px rgba(0,0,0,0.12);
+    filter: drop-shadow(0 5px 6px rgba(0,0,0,0.12));
     display: none;
     animation: card-out 1.2s cubic-bezier(0.3, 0.6, 0.4, 1);
+  }
+  #resultText { white-space: pre-line; }
+  /* 撕紙鋸齒下緣 */
+  .result::after {
+    content: '';
+    position: absolute;
+    left: -1px; /* 涵蓋左右 1px 邊框 */
+    right: -1px;
+    bottom: -8px;
+    height: 8px;
+    background:
+      linear-gradient(135deg, #fffdf5 50%, transparent 50%) 0 0 / 12px 8px repeat-x,
+      linear-gradient(225deg, #fffdf5 50%, transparent 50%) 0 0 / 12px 8px repeat-x;
+  }
+  .result-stamp {
+    position: absolute;
+    bottom: 16px;
+    right: 14px;
+    padding: 2px 8px;
+    font-size: 13px;
+    line-height: 20px;
+    transform: rotate(-8deg);
+    opacity: 0.9;
   }
   /* 像印表機出紙：由上往下逐步露出 */
   @keyframes card-out {
@@ -146,6 +183,7 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .result { animation: none; }
+    .colon { animation: none; }
   }
   .actions {
     margin-top: 16px;
@@ -277,40 +315,37 @@
     cursor: pointer;
   }
 
-  /* 打卡機動畫 */
-  .punch-overlay {
+  /* 打卡動畫：直接在主畫面的打卡機上播放 */
+  /* 動畫期間蓋住整個畫面（透明），避免重複打卡，點一下可略過 */
+  .punch-blocker {
     display: none;
     position: fixed;
     inset: 0;
-    background: rgba(236,233,224,0.97);
-    align-items: center;
-    justify-content: center;
     z-index: 30;
   }
-  .punch-overlay.show { display: flex; }
-  .punch-overlay.fade { animation: pm-fade 0.25s ease-in forwards; }
-  .punch-machine {
-    position: relative;
-    width: 200px;
-    padding-top: 110px;
-  }
-  /* 以插卡口為下緣裁切，卡片插入後不會從機身下方露出 */
-  .pm-card-clip {
+  .punch-blocker.show { display: block; }
+  /* 以插卡口中線為下緣裁切（插卡口 top 12px + 半高 4px），疊在機身前，卡片看起來是插進插卡口 */
+  .card-clip {
+    display: none;
     position: absolute;
-    top: -60px;
     left: 0;
     right: 0;
-    height: 181px; /* 下緣對齊插卡口中線（機身 110px + 插卡口 8px + 半高 3px） */
+    bottom: calc(100% - 16px);
+    height: 260px;
     overflow: hidden;
-    z-index: 3; /* 疊在機身前，卡片看起來是插進插卡口而不是消失在機身上緣後面 */
+    pointer-events: none;
+    z-index: 3;
+    transition: opacity 0.25s ease-in;
   }
-  .pm-card {
+  .machine.punching .card-clip { display: block; }
+  .machine.finishing .card-clip { opacity: 0; }
+  .tc-card {
     position: absolute;
-    top: 60px;
+    bottom: 0;
     left: 50%;
-    width: 120px;
+    width: 140px;
     height: 150px;
-    margin-left: -60px;
+    margin-left: -70px;
     background: #fffdf5;
     border: 1px solid #e0dccb;
     border-radius: 4px;
@@ -319,103 +354,89 @@
     color: #8e8e93;
     box-shadow: 0 2px 6px rgba(0,0,0,0.08);
   }
-  .punch-overlay.show .pm-card { animation: pm-card 1.6s ease-in-out forwards; }
-  .pm-card-title {
+  .machine.punching .tc-card { animation: tc-card 1.6s ease-in-out forwards; }
+  .tc-card-title {
     text-align: center;
     font-weight: 700;
     letter-spacing: 2px;
     color: #636366;
     margin-bottom: 6px;
   }
-  .pm-card-line {
+  .tc-card-line {
     height: 1px;
     background: #e5e1d0;
     margin: 9px 0;
   }
-  .pm-stamp {
+  /* 印章（動畫卡片與結果卡共用）：墨色 + 不均勻墨跡 */
+  .stamp {
+    border: 2px solid currentColor;
+    border-radius: 4px;
+    text-align: center;
+    font-family: "Courier New", monospace;
+    font-weight: 700;
+    text-shadow: 0 0 1px currentColor;
+    white-space: nowrap;
+  }
+  .stamp::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    pointer-events: none;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='60'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 0.99 0 0 0 0 0.96 3.6 0 0 0 -1.85'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size: 160px 60px;
+  }
+  .stamp.in { color: #2fb24c; }
+  .stamp.out { color: #e0332a; }
+  .stamp.late { color: #d70015; border-style: double; border-width: 4px; }
+  .tc-stamp {
     position: absolute;
     left: 8px;
     right: 8px;
     top: 30px; /* 放在卡片上方，蓋章時卡片露在插卡口外的部分看得到 */
     padding: 4px 0;
-    border: 2px solid currentColor;
-    border-radius: 4px;
-    text-align: center;
-    font-family: "Courier New", monospace;
     font-size: 15px;
-    font-weight: 700;
     opacity: 0;
     transform: rotate(-6deg);
   }
-  .pm-stamp.in { color: #34c759; }
-  .pm-stamp.out { color: #ff3b30; }
-  .punch-overlay.show .pm-stamp { animation: pm-stamp 1.6s forwards; }
-  .pm-body {
-    position: relative;
-    z-index: 2;
-    background: linear-gradient(#5a5a5f, #3a3a3c);
-    border-radius: 18px 18px 12px 12px;
-    padding: 22px 16px 16px;
-    box-shadow: 0 10px 24px rgba(0,0,0,0.25);
-  }
-  .punch-overlay.show .punch-machine { animation: pm-thump 1.6s forwards; }
-  .pm-slot {
-    position: absolute;
-    top: 8px;
-    left: 50%;
-    width: 136px;
-    height: 6px;
-    margin-left: -68px;
-    background: #1c1c1e;
-    border-radius: 3px;
-  }
-  .pm-display {
-    background: #1b2a1b;
-    color: #6dff7a;
-    font-family: "Courier New", monospace;
-    font-size: 32px;
-    font-weight: 700;
-    text-align: center;
-    padding: 10px 0;
-    border-radius: 8px;
-    letter-spacing: 2px;
-    text-shadow: 0 0 6px rgba(109,255,122,0.6);
-  }
-  .punch-overlay.show .pm-display { animation: pm-flash 1.6s forwards; }
-  .pm-label {
-    margin-top: 10px;
-    text-align: center;
-    color: #d1d1d6;
-    font-size: 13px;
-    letter-spacing: 4px;
-  }
-  @keyframes pm-card {
+  .machine.punching .tc-stamp { animation: tc-stamp 1.6s forwards; }
+  .machine.punching { animation: pm-thump 1.6s forwards; }
+  .machine.punching.late { animation: pm-thump-late 1.6s forwards; }
+  .machine.punching .lcd { animation: pm-flash 1.6s forwards; }
+  @keyframes tc-card {
     0%   { transform: translateY(-40px); opacity: 0; }
     10%  { transform: translateY(-40px); opacity: 1; }
-    30%  { transform: translateY(55px); }
-    45%  { transform: translateY(55px); }
-    65%  { transform: translateY(-20px); }
-    100% { transform: translateY(-20px); }
+    30%  { transform: translateY(84px); }
+    45%  { transform: translateY(84px); }
+    65%  { transform: translateY(60px); } /* 退出後露出約 90px，矮螢幕上印章也不會超出畫面頂端 */
+    100% { transform: translateY(60px); }
   }
   @keyframes pm-thump {
-    0%, 30% { transform: translateY(0); }
-    33% { transform: translateY(6px) scale(1.02, 0.97); }
+    0%, 30% { transform: none; }
+    33% { transform: translateY(5px) scale(1.01, 0.985); }
     38% { transform: translateY(-2px); }
-    43%, 100% { transform: translateY(0); }
+    43%, 100% { transform: none; }
+  }
+  /* 遲到：壓下後再左右抖動 */
+  @keyframes pm-thump-late {
+    0%, 30% { transform: none; }
+    33% { transform: translateY(5px) scale(1.01, 0.985); }
+    38% { transform: translateY(-2px); }
+    42% { transform: translateX(-7px); }
+    46% { transform: translateX(7px); }
+    50% { transform: translateX(-5px); }
+    54% { transform: translateX(5px); }
+    58%, 100% { transform: none; }
   }
   @keyframes pm-flash {
     0%, 32% { filter: brightness(1); }
-    35% { filter: brightness(2); }
+    35% { filter: brightness(1.8); }
     45%, 100% { filter: brightness(1); }
   }
   /* 印章由大到小「壓」上卡片，時間點對齊機身壓下與喀嚓聲 */
-  @keyframes pm-stamp {
+  @keyframes tc-stamp {
     0%, 32% { opacity: 0; transform: rotate(-6deg) scale(1.8); }
     35% { opacity: 1; transform: rotate(-6deg) scale(0.92); }
     39%, 100% { opacity: 1; transform: rotate(-6deg) scale(1); }
-  }
-  @keyframes pm-fade {
-    to { opacity: 0; }
   }
 </style>
 </head>
@@ -459,30 +480,22 @@
   </div>
 </div>
 
-<div class="punch-overlay" id="punchOverlay" onclick="finishPunchAnimation()">
-  <div class="punch-machine">
-    <div class="pm-card-clip">
-      <div class="pm-card">
-        <div class="pm-card-title">TIME CARD</div>
-        <div class="pm-card-line"></div>
-        <div class="pm-card-line"></div>
-        <div class="pm-card-line"></div>
-        <div class="pm-stamp" id="pmStamp"></div>
-      </div>
-    </div>
-    <div class="pm-body">
-      <div class="pm-slot"></div>
-      <div class="pm-display" id="pmDisplay"></div>
-      <div class="pm-label" id="pmLabel"></div>
+<div class="punch-blocker" id="punchBlocker" onclick="finishPunchAnimation()"></div>
+
+<main class="machine" id="machine">
+  <div class="card-clip">
+    <div class="tc-card">
+      <div class="tc-card-title">TIME CARD</div>
+      <div class="tc-card-line"></div>
+      <div class="tc-card-line"></div>
+      <div class="tc-card-line"></div>
+      <div class="tc-stamp stamp" id="tcStamp"></div>
     </div>
   </div>
-</div>
-
-<main class="machine">
   <div class="machine-slot"></div>
   <div class="machine-brand">TIME RECORDER</div>
   <div class="lcd">
-    <div class="time" id="clock"></div>
+    <div class="time" id="clock"><span class="d"></span><span class="colon">:</span><span class="d"></span><span class="colon sec">:</span><span class="d sec"></span></div>
     <div class="date" id="dateDisplay"></div>
   </div>
 
@@ -503,7 +516,10 @@
   </div>
 </main>
 
-<div class="result" id="result"></div>
+<div class="result" id="result">
+  <div id="resultText"></div>
+  <div class="result-stamp stamp" id="resultStamp"></div>
+</div>
 <div class="actions" id="actions">
   <button class="btn-line" onclick="sendLine()">傳送 LINE</button>
   <button class="btn-copy" onclick="copyText()">拷貝</button>
@@ -511,14 +527,19 @@
 
 <script>
 let lastResult = ''
+let lastStamp = null // { kind: 'in' | 'out' | 'late', text }
+let lcdHold = null   // 打卡動畫期間液晶固定顯示打卡時間
 
-// 即時時鐘
+// 即時時鐘：只更新數字，冒號 span 固定不動，閃爍節奏才不會被打斷
 function tick() {
   const now = new Date()
-  document.getElementById('clock').textContent =
-    String(now.getHours()).padStart(2,'0') + ':' +
-    String(now.getMinutes()).padStart(2,'0') + ':' +
-    String(now.getSeconds()).padStart(2,'0')
+  const parts = lcdHold ? lcdHold.split(':') : [
+    String(now.getHours()).padStart(2,'0'),
+    String(now.getMinutes()).padStart(2,'0'),
+    String(now.getSeconds()).padStart(2,'0')]
+  const clock = document.getElementById('clock')
+  clock.querySelectorAll('.d').forEach((el, i) => { el.textContent = parts[i] || '' })
+  clock.classList.toggle('hold', !!lcdHold) // 固定顯示打卡時間時只顯示時:分
   document.getElementById('dateDisplay').textContent =
     now.getFullYear() + '/' +
     String(now.getMonth()+1).padStart(2,'0') + '/' +
@@ -586,6 +607,7 @@ function punch(type) {
   const dateStr = String(now.getMonth()+1).padStart(2,'0') + '/' + String(now.getDate()).padStart(2,'0')
   const timeStr = String(now.getHours()).padStart(2,'0') + ':' + String(now.getMinutes()).padStart(2,'0')
 
+  let stampKind = type
   if (type === 'out') {
     lastResult = '下班打卡：' + dateStr + ' ' + timeStr
   } else {
@@ -596,6 +618,7 @@ function punch(type) {
     lastResult = '上班打卡：' + dateStr + ' ' + timeStr
 
     if (late) {
+      stampKind = 'late'
       const leaveBlocks = Math.ceil((totalMin - 570) / 30)
       const leaveEnd = 570 + leaveBlocks * 30
       const earliestClockOut = computeClockOut(570)
@@ -610,34 +633,49 @@ function punch(type) {
     }
   }
 
-  playPunchAnimation(type, timeStr)
+  lastStamp = {
+    kind: stampKind,
+    text: { in: 'IN', out: 'OUT', late: 'LATE' }[stampKind] + ' ' + timeStr
+  }
+  playPunchAnimation(timeStr)
 }
 
 let punchAnimTimer = null
 let vibrateTimer = null
 
-function playPunchAnimation(type, timeStr) {
+function playPunchAnimation(timeStr) {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     showResult()
     return
   }
-  const overlay = document.getElementById('punchOverlay')
-  const stamp = document.getElementById('pmStamp')
-  stamp.className = 'pm-stamp ' + type
-  stamp.textContent = (type === 'in' ? 'IN ' : 'OUT ') + timeStr
-  document.getElementById('pmDisplay').textContent = timeStr
-  document.getElementById('pmLabel').textContent = type === 'in' ? '上班' : '下班'
+  const machine = document.getElementById('machine')
+  const stamp = document.getElementById('tcStamp')
+  const late = lastStamp.kind === 'late'
+  stamp.className = 'tc-stamp stamp ' + lastStamp.kind
+  stamp.textContent = lastStamp.text
 
-  overlay.classList.remove('show', 'fade')
-  void overlay.offsetWidth // 重新觸發 CSS 動畫
-  overlay.classList.add('show')
+  // 收起上一次的結果，讓打卡機回到畫面中央，上方才有空間讓卡片插入
+  document.getElementById('result').style.display = 'none'
+  document.getElementById('actions').style.display = 'none'
+  window.scrollTo(0, 0)
+  lcdHold = timeStr
+  tick()
+
+  machine.classList.remove('punching', 'late', 'finishing')
+  void machine.offsetWidth // 重新觸發 CSS 動畫
+  machine.classList.add('punching')
+  if (late) machine.classList.add('late')
+  document.getElementById('punchBlocker').classList.add('show')
+
   playSound(synthClunk, 0.53)
   clearTimeout(vibrateTimer)
-  if (navigator.vibrate) vibrateTimer = setTimeout(() => navigator.vibrate(40), 530)
+  if (navigator.vibrate) {
+    vibrateTimer = setTimeout(() => navigator.vibrate(late ? [40, 60, 30, 40, 30] : 40), 530)
+  }
 
   clearTimeout(punchAnimTimer)
   punchAnimTimer = setTimeout(() => {
-    overlay.classList.add('fade')
+    machine.classList.add('finishing')
     punchAnimTimer = setTimeout(finishPunchAnimation, 250)
   }, 1900)
 }
@@ -767,14 +805,20 @@ function finishPunchAnimation() {
   clearTimeout(punchAnimTimer)
   clearTimeout(vibrateTimer)
   punchAnimTimer = null
-  document.getElementById('punchOverlay').classList.remove('show', 'fade')
+  document.getElementById('machine').classList.remove('punching', 'late', 'finishing')
+  document.getElementById('punchBlocker').classList.remove('show')
+  lcdHold = null
+  tick()
   showResult()
   playSound(synthPrint, 0)
 }
 
 function showResult() {
   const result = document.getElementById('result')
-  result.textContent = lastResult
+  document.getElementById('resultText').textContent = lastResult
+  const stamp = document.getElementById('resultStamp')
+  stamp.className = 'result-stamp stamp ' + lastStamp.kind
+  stamp.textContent = lastStamp.text
   result.style.display = 'none'
   void result.offsetWidth // 重新觸發時間卡吐出動畫
   result.style.display = 'block'
