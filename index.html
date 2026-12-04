@@ -593,9 +593,11 @@ document.documentElement.dataset.skin = savedSkin()
     border-radius: 14px;
     cursor: pointer;
     font-size: 14px;
+    position: relative;
   }
   .skin-option input { position: absolute; opacity: 0; pointer-events: none; }
   .skin-option:has(input:checked) { border-color: #007aff; background: #f2f7ff; }
+  .skin-option:has(input:focus-visible) { outline: 2px solid #007aff; outline-offset: 2px; }
   .skin-swatch {
     width: 56px;
     height: 40px;
@@ -606,7 +608,7 @@ document.documentElement.dataset.skin = savedSkin()
 
   /* 外觀風格：可愛粉（預設）。只覆寫顏色與造型，版面沿用經典風格 */
   [data-skin="cute"] body {
-    background: linear-gradient(#fdeef3, #f9d5df);
+    background: #fdeef3 linear-gradient(#fdeef3, #f9d5df); /* 底色避免 iOS 拉過頭露出白底 */
   }
   /* 底部粉色小山丘 */
   [data-skin="cute"] body::before {
@@ -661,11 +663,11 @@ document.documentElement.dataset.skin = savedSkin()
   }
   [data-skin="cute"] .machine-brand::before,
   [data-skin="cute"] .machine-brand::after {
-    content: '♥';
+    content: '\2665\fe0e'; /* ♥ 加文字呈現選擇器，避免被畫成紅色 emoji */
     color: #f29bb2;
     margin: 0 8px;
   }
-  [data-skin="cute"] .machine-brand.greeting { color: #e0556f; }
+  [data-skin="cute"] .machine-brand.greeting { color: #c43e58; }
   [data-skin="cute"] .lcd {
     background: #f8d3dc;
     border-color: #e9a9b9;
@@ -678,13 +680,17 @@ document.documentElement.dataset.skin = savedSkin()
     color: #9b3b55;
     text-shadow: 0 1px 0 rgba(255,255,255,0.6);
   }
-  [data-skin="cute"] .date { color: #b5627a; }
-  [data-skin="cute"] .btn { text-shadow: 0 1px 2px rgba(0,0,0,0.18); }
+  [data-skin="cute"] .date { color: #8e4459; }
+  /* 粉彩底色配白字太淡，改深色字（對比度 ≥ 4.5:1） */
+  [data-skin="cute"] .btn { text-shadow: 0 1px 0 rgba(255,255,255,0.35); }
+  [data-skin="cute"] .btn small { opacity: 1; }
   [data-skin="cute"] .btn-in {
+    color: #234d2c;
     background: linear-gradient(#b5e0bb, #8fca9c);
     box-shadow: 0 6px 0 #6ea67b, 0 8px 12px rgba(110,166,123,0.3);
   }
   [data-skin="cute"] .btn-out {
+    color: #5c1419;
     background: linear-gradient(#ffa3a3, #f47c80);
     box-shadow: 0 6px 0 #cf5d64, 0 8px 12px rgba(207,93,100,0.3);
   }
@@ -712,7 +718,7 @@ document.documentElement.dataset.skin = savedSkin()
       linear-gradient(135deg, #fffaf6 50%, transparent 50%) 0 0 / 12px 8px repeat-x,
       linear-gradient(225deg, #fffaf6 50%, transparent 50%) 0 0 / 12px 8px repeat-x;
   }
-  [data-skin="cute"] .result-quote { color: #a7848c; font-weight: 400; }
+  [data-skin="cute"] .result-quote { color: #84636b; font-weight: 400; }
   [data-skin="cute"] .actions button { border-radius: 16px; }
   [data-skin="cute"] .btn-line { background: #b5e0bb; color: #2f5e3a; box-shadow: 0 4px 0 #8fca9c; }
   [data-skin="cute"] .btn-copy { background: #bcdcf3; color: #2d5878; box-shadow: 0 4px 0 #93c2e3; }
@@ -721,8 +727,9 @@ document.documentElement.dataset.skin = savedSkin()
     color: #8a4b5c;
     box-shadow: 0 0 0 2px #f2b8c6, 0 2px 8px rgba(214,110,140,0.2);
   }
-  [data-skin="cute"] .help-close { background: #e58fa5; }
+  [data-skin="cute"] .help-close { background: #b94a68; }
   [data-skin="cute"] .skin-option:has(input:checked) { border-color: #e58fa5; background: #fff2f5; }
+  [data-skin="cute"] .skin-option:has(input:focus-visible) { outline-color: #b94a68; }
 </style>
 </head>
 <body>
@@ -844,7 +851,7 @@ document.documentElement.dataset.skin = savedSkin()
 </div>
 
 <script>
-const APP_VERSION = '2.5.0' // 上版時更新，並打同名 git tag（如 v2.5.0）
+const APP_VERSION = '2.5.1' // 上版時更新，並打同名 git tag（如 v2.5.1）
 document.getElementById('helpVersion').textContent = '版本 v' + APP_VERSION
 
 let lastResult = ''
