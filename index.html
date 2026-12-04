@@ -971,7 +971,7 @@ applyPeriod()
 </div>
 
 <script>
-const APP_VERSION = '2.6.0' // 上版時更新，並打同名 git tag（如 v2.6.0）
+const APP_VERSION = '2.6.1' // 上版時更新，並打同名 git tag（如 v2.6.1）
 document.getElementById('helpVersion').textContent = '版本 v' + APP_VERSION
 
 // 系統開啟「減少動態效果」時不播放動畫
@@ -1503,80 +1503,213 @@ function synthChime(ctx, t, dest) {
   })
 }
 
-// ===== 可愛粉的貓咪音效 =====
-// 「喵」：鋸齒波當聲帶，共振低通濾波器模擬嘴形由閉（m）→ 開（ia）→ 收（u）；
-// 音高先上揚再下滑，加一點顫音
-function meow(ctx, t, dest, { f0 = 760, dur = 0.5, fall = 0.72, gain = 0.28 } = {}) {
+// ===== 可愛粉的貓咪音效（改良版：聲門波形 + 並聯共振峰 + 平滑曲線 + 氣音）=====
+const glottalWaveCache = new WeakMap()
+function getGlottalWave(ctx) {
+  let wave = glottalWaveCache.get(ctx)
+  if (wave) return wave
+  const harmonics = 24
+  const real = new Float32Array(harmonics + 1)
+  const imag = new Float32Array(harmonics + 1)
+  // 模擬哺乳動物聲門脈衝頻譜，較鋸齒波柔和
+  for (let n = 1; n <= harmonics; n++) imag[n] = 1 / Math.pow(n, 1.55)
+  wave = ctx.createPeriodicWave(real, imag)
+  glottalWaveCache.set(ctx, wave)
+  return wave
+}
+
+// 分段餘弦平滑曲線，供 setValueCurveAtTime 使用
+function smoothCurve(points, steps = 32) {
+  const out = new Float32Array(steps)
+  for (let i = 0; i < steps; i++) {
+    const u = i / (steps - 1)
+    let j = 0
+    while (j < points.length - 2 && u > points[j + 1][0]) j++
+    const [t0, v0] = points[j]
+    const [t1, v1] = points[j + 1]
+    const local = t1 > t0 ? Math.min(1, Math.max(0, (u - t0) / (t1 - t0))) : 1
+    const ease = (1 - Math.cos(Math.PI * local)) * 0.5
+    out[i] = v0 + (v1 - v0) * ease
+  }
+  return out
+}
+
+function meow(ctx, t, dest, { f0 = 560, dur = 0.52, fall = 0.74, gain = 0.55 } = {}) {
+  const t0 = Math.max(t, ctx.currentTime)
+  const baseF0 = Math.min(f0, 740) // 避免過高基頻變成哨音
+  // 體型微調：只微幅偏移共振峰，不隨 f0 等比狂拉
+  const tractScale = Math.min(1.16, Math.max(0.88, Math.pow(baseF0 / 560, 0.25)))
+
+  // 1. 聲帶音源
   const osc = ctx.createOscillator()
-  osc.type = 'sawtooth'
-  osc.frequency.setValueAtTime(f0 * 0.82, t)
-  osc.frequency.linearRampToValueAtTime(f0 * 1.15, t + dur * 0.3)
-  osc.frequency.linearRampToValueAtTime(f0 * fall, t + dur)
+  osc.setPeriodicWave(getGlottalWave(ctx))
+
+  const peakMult = fall >= 0.95 ? 1.12 : 1.14
+  const midMult = fall >= 0.95 ? 1.06 : 1.02
+  osc.frequency.setValueCurveAtTime(smoothCurve([
+    [0.00, baseF0 * 0.78],
+    [0.14, baseF0 * 0.96],
+    [0.32, baseF0 * peakMult],
+    [0.58, baseF0 * midMult],
+    [1.00, baseF0 * fall],
+  ]), t0, dur)
+
+  // 漸入式自然顫音
   const vib = ctx.createOscillator()
-  vib.frequency.value = 7
+  vib.frequency.value = 5.4 + Math.random() * 1.2
   const vibDepth = ctx.createGain()
-  vibDepth.gain.value = f0 * 0.015
+  vibDepth.gain.setValueAtTime(0.001, t0)
+  vibDepth.gain.linearRampToValueAtTime(baseF0 * 0.011, t0 + dur * 0.35)
+  vibDepth.gain.linearRampToValueAtTime(baseF0 * 0.006, t0 + dur)
   vib.connect(vibDepth).connect(osc.frequency)
 
-  const mouth = ctx.createBiquadFilter()
-  mouth.type = 'lowpass'
-  mouth.Q.value = 7
-  mouth.frequency.setValueAtTime(f0 * 1.2, t)
-  mouth.frequency.exponentialRampToValueAtTime(f0 * 4.5, t + dur * 0.35)
-  mouth.frequency.exponentialRampToValueAtTime(f0 * 1.4, t + dur)
+  // 起音輕微喉音顆粒（mrr-ow 的自然開頭感）
+  const trill = ctx.createOscillator()
+  trill.frequency.value = 26 + Math.random() * 4
+  const trillDepth = ctx.createGain()
+  trillDepth.gain.setValueAtTime(baseF0 * 0.012, t0)
+  trillDepth.gain.exponentialRampToValueAtTime(0.001, t0 + Math.min(0.14, dur * 0.35))
+  trill.connect(trillDepth).connect(osc.frequency)
+
+  // 2. 氣音（與聲帶一同進入聲道濾波器）
+  const noiseBuf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * (dur + 0.03)), ctx.sampleRate)
+  const nd = noiseBuf.getChannelData(0)
+  for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1
+  const noise = ctx.createBufferSource()
+  noise.buffer = noiseBuf
+  const noisePre = ctx.createBiquadFilter()
+  noisePre.type = 'bandpass'
+  noisePre.frequency.value = 2400
+  noisePre.Q.value = 0.9
+  const noiseGain = ctx.createGain()
+  noiseGain.gain.setValueAtTime(0.12, t0)
+  noiseGain.gain.exponentialRampToValueAtTime(0.045, t0 + dur * 0.25)
+  noiseGain.gain.linearRampToValueAtTime(0.07, t0 + dur * 0.85)
+  noiseGain.gain.exponentialRampToValueAtTime(0.001, t0 + dur)
+
+  const sourceBus = ctx.createGain()
+  osc.connect(sourceBus)
+  noise.connect(noisePre).connect(noiseGain).connect(sourceBus)
+
+  // 3. 並聯共振峰聲道（鼻音 m + F1 下顎開合 + F2 前腔轉圓 + F3 貓聲亮度）
+  const vocalOut = ctx.createGain()
+  const addFormant = (pts, Q, level, envFn) => {
+    const bp = ctx.createBiquadFilter()
+    bp.type = 'bandpass'
+    bp.Q.value = Q
+    bp.frequency.setValueCurveAtTime(
+      smoothCurve(pts.map(([u, hz]) => [u, hz * tractScale])), t0, dur
+    )
+    const fg = ctx.createGain()
+    if (envFn) envFn(fg.gain)
+    else fg.gain.value = level
+    sourceBus.connect(bp).connect(fg).connect(vocalOut)
+  }
+
+  // 鼻音起音 "m-"
+  addFormant([[0, 420], [1, 380]], 3.2, null, g => { // 音量由 envFn 控制
+    g.setValueAtTime(0.55, t0)
+    g.exponentialRampToValueAtTime(0.08, t0 + dur * 0.28)
+    g.exponentialRampToValueAtTime(0.02, t0 + dur)
+  })
+  // F1：閉(560) → 張口 a(1220) → 收口 u(600)
+  addFormant([[0, 560], [0.16, 820], [0.36, 1220], [0.65, 920], [1, 600]], 4.2, 1.0)
+  // F2：前亮 i(2350) → a(1850) → 圓唇 u(1180)
+  addFormant([[0, 2350], [0.20, 2150], [0.42, 1850], [0.72, 1400], [1, 1180]], 6.0, 0.58)
+  // F3：細微鼻腔高頻特徵
+  addFormant([[0, 3300], [0.35, 3550], [1, 3050]], 8.0, 0.22)
+
+  // 4. 柔和收邊 + 圓弧鐘形音量包絡
+  const warmth = ctx.createBiquadFilter()
+  warmth.type = 'lowpass'
+  warmth.frequency.value = 4200
+  warmth.Q.value = 0.7
 
   const g = ctx.createGain()
-  g.gain.setValueAtTime(0.001, t)
-  g.gain.exponentialRampToValueAtTime(gain, t + 0.04)
-  g.gain.setValueAtTime(gain, t + dur * 0.6)
-  g.gain.exponentialRampToValueAtTime(0.001, t + dur)
-  osc.connect(mouth).connect(g).connect(dest)
-  osc.start(t)
-  osc.stop(t + dur)
-  vib.start(t)
-  vib.stop(t + dur)
-}
-const synthMeow = (ctx, t, dest) => meow(ctx, t, dest)
-// 遲到：低一點、拉長、尾音往下掉的「喵嗚～」
-const synthMeowSad = (ctx, t, dest) => meow(ctx, t, dest, { f0: 600, dur: 0.9, fall: 0.55 })
-// 慶祝：短短兩聲高音「喵喵！」
-function synthMeowHappy(ctx, t, dest) {
-  meow(ctx, t, dest, { f0: 900, dur: 0.22, fall: 0.95 })
-  meow(ctx, t + 0.26, dest, { f0: 980, dur: 0.38 })
-}
-// 點貼紙、銘牌：每次音高略有不同
-const synthMeowTap = (ctx, t, dest) => meow(ctx, t, dest, { f0: 720 + Math.random() * 240, dur: 0.32, fall: 0.8 })
+  const peak = gain * 1.45
+  g.gain.setValueCurveAtTime(smoothCurve([
+    [0.00, 0.001],
+    [0.08, peak * 0.45],
+    [0.28, peak],
+    [0.58, peak * 0.78],
+    [0.85, peak * 0.28],
+    [1.00, 0.0008],
+  ]), t0, dur)
 
-// 「呼嚕呼嚕」：低通噪音以每秒約 26 下的節奏起伏，長度對齊出紙動畫
+  vocalOut.connect(warmth).connect(g).connect(dest)
+
+  osc.start(t0);   osc.stop(t0 + dur + 0.02)
+  vib.start(t0);   vib.stop(t0 + dur + 0.02)
+  trill.start(t0); trill.stop(t0 + dur + 0.02)
+  noise.start(t0); noise.stop(t0 + dur + 0.02)
+}
+
+// 搭配調整的預設參數（回到成貓自然基頻範圍）
+const synthMeow = (ctx, t, dest) => meow(ctx, t, dest, { f0: 560, dur: 0.52, fall: 0.74 })
+const synthMeowSad = (ctx, t, dest) => meow(ctx, t, dest, { f0: 460, dur: 0.88, fall: 0.54 })
+function synthMeowHappy(ctx, t, dest) {
+  meow(ctx, t, dest, { f0: 620, dur: 0.22, fall: 1.05 })
+  meow(ctx, t + 0.25, dest, { f0: 680, dur: 0.34, fall: 0.96 })
+}
+const synthMeowTap = (ctx, t, dest) => meow(ctx, t, dest, {
+  f0: 520 + Math.random() * 140,
+  dur: 0.28 + Math.random() * 0.08,
+  fall: 0.82 + Math.random() * 0.14,
+})
+
+// 順帶改良「呼嚕呼嚕」：26 Hz 喉部諧波脈衝 + 帶通氣息 + 吸氣/呼氣起伏
 function synthPurr(ctx, t, dest) {
+  const t0 = Math.max(t, ctx.currentTime)
   const dur = 1.1
-  const buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * dur), ctx.sampleRate)
+
+  // 喉部 26 Hz 脈衝諧波（保留 100~320 Hz 諧波，手機喇叭也聽得出溫熱震動感）
+  const throat = ctx.createOscillator()
+  throat.type = 'sawtooth'
+  throat.frequency.setValueCurveAtTime(smoothCurve([
+    [0, 25], [0.45, 27], [0.55, 24], [1, 26],
+  ]), t0, dur)
+  const throatBp = ctx.createBiquadFilter()
+  throatBp.type = 'bandpass'
+  throatBp.frequency.value = 180
+  throatBp.Q.value = 1.4
+  const throatGain = ctx.createGain()
+  throatGain.gain.value = 0.55
+
+  // 輕微氣息聲，同步做 26 Hz 振幅調變
+  const buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * (dur + 0.03)), ctx.sampleRate)
   const data = buf.getChannelData(0)
   for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
   const src = ctx.createBufferSource()
   src.buffer = buf
-  const lp = ctx.createBiquadFilter()
-  lp.type = 'lowpass'
-  lp.frequency.value = 550 // 太低的話手機喇叭幾乎放不出來
-
-  // 振幅在 0～1 之間起伏：基準 0.5 ± 0.5
+  const airBp = ctx.createBiquadFilter()
+  airBp.type = 'bandpass'
+  airBp.frequency.value = 320
+  airBp.Q.value = 1.2
   const pulse = ctx.createGain()
-  pulse.gain.value = 0.5
+  pulse.gain.value = 0.45
   const lfo = ctx.createOscillator()
   lfo.frequency.value = 26
   const lfoDepth = ctx.createGain()
-  lfoDepth.gain.value = 0.5
+  lfoDepth.gain.value = 0.4
   lfo.connect(lfoDepth).connect(pulse.gain)
 
-  const g = ctx.createGain()
-  g.gain.setValueAtTime(0.001, t)
-  g.gain.exponentialRampToValueAtTime(1.2, t + 0.15)
-  g.gain.setValueAtTime(1.2, t + dur - 0.25)
-  g.gain.exponentialRampToValueAtTime(0.001, t + dur)
-  src.connect(lp).connect(pulse).connect(g).connect(dest)
-  src.start(t)
-  lfo.start(t)
-  lfo.stop(t + dur)
+  // 吸氣（前半）＋呼氣（後半）兩段呼吸起伏
+  const breath = ctx.createGain()
+  breath.gain.setValueCurveAtTime(smoothCurve([
+    [0.00, 0.001],
+    [0.24, 1.25], // 吸氣峰
+    [0.50, 0.45], // 換氣低谷
+    [0.76, 1.0],  // 呼氣峰
+    [1.00, 0.001],
+  ]), t0, dur)
+
+  throat.connect(throatBp).connect(throatGain).connect(breath)
+  src.connect(airBp).connect(pulse).connect(breath)
+  breath.connect(dest)
+
+  throat.start(t0); throat.stop(t0 + dur + 0.02)
+  src.start(t0);    src.stop(t0 + dur + 0.02)
+  lfo.start(t0);    lfo.stop(t0 + dur + 0.02)
 }
 
 // ===== 機身小互動：貓耳、貼紙、銘牌 =====
