@@ -7,6 +7,17 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="打卡">
 <title>打卡</title>
+<script>
+// 外觀風格：cute（可愛粉，預設）或 classic（經典），選擇存在 localStorage；在畫面繪出前套用避免閃爍
+const SKINS = ['cute', 'classic']
+function savedSkin() {
+  try {
+    const s = localStorage.getItem('punch-skin')
+    return SKINS.includes(s) ? s : 'cute'
+  } catch (e) { return 'cute' } // 隱私模式等無法存取 localStorage
+}
+document.documentElement.dataset.skin = savedSkin()
+</script>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
@@ -548,13 +559,190 @@
     bottom: 16px;
     left: 16px;
   }
+  /* 左上角設定按鈕（外觀風格切換） */
+  .settings-btn {
+    position: fixed;
+    top: calc(12px + env(safe-area-inset-top));
+    left: 16px;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: none;
+    background: white;
+    color: #636366;
+    font-size: 20px;
+    line-height: 36px;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    z-index: 10;
+  }
+  .settings-btn:active { transform: scale(0.94); }
+  .skin-options {
+    display: flex;
+    gap: 10px;
+    margin: 10px 0 16px;
+  }
+  .skin-option {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 12px 6px 10px;
+    border: 2px solid #e5e5ea;
+    border-radius: 14px;
+    cursor: pointer;
+    font-size: 14px;
+  }
+  .skin-option input { position: absolute; opacity: 0; pointer-events: none; }
+  .skin-option:has(input:checked) { border-color: #007aff; background: #f2f7ff; }
+  .skin-swatch {
+    width: 56px;
+    height: 40px;
+    border-radius: 12px;
+  }
+  .skin-swatch.cute { background: #fdf3e7; border: 3px solid #f2b8c6; box-shadow: inset 0 -12px 0 #f6c9d3; }
+  .skin-swatch.classic { background: linear-gradient(#5a5a5f, #2c2c2e); box-shadow: inset 0 -12px 0 #1b2a1b; }
+
+  /* 外觀風格：可愛粉（預設）。只覆寫顏色與造型，版面沿用經典風格 */
+  [data-skin="cute"] body {
+    background: linear-gradient(#fdeef3, #f9d5df);
+  }
+  /* 底部粉色小山丘 */
+  [data-skin="cute"] body::before {
+    content: '';
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 28vh;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 100' preserveAspectRatio='none'%3E%3Cpath d='M0 40 Q60 10 130 35 T260 30 T400 25 V100 H0Z' fill='%23f7c3d1' opacity='0.6'/%3E%3Cpath d='M0 65 Q80 40 170 62 T330 55 T400 60 V100 H0Z' fill='%23f3b0c3' opacity='0.55'/%3E%3C/svg%3E") bottom / 100% 100% no-repeat;
+    pointer-events: none;
+    z-index: -2;
+  }
+  [data-skin="cute"] .machine {
+    background: #fdf3e7;
+    border: 3px solid #f2b8c6;
+    padding: 27px 13px 15px; /* 扣掉邊框，內容寬度與經典風格相同 */
+    box-shadow:
+      inset 0 2px 0 #fff,
+      0 5px 0 #eaa9ba,
+      0 14px 26px rgba(214,110,140,0.25);
+  }
+  /* 貓耳：旋轉 45° 的方塊只留上半三角，底邊貼齊機身上緣 */
+  [data-skin="cute"] .machine::before,
+  [data-skin="cute"] .machine::after {
+    content: '';
+    position: absolute;
+    top: -18px; /* 方塊中心（斜邊）落在 padding box 上方 3px，即機身外緣 */
+    width: 30px;
+    height: 30px;
+    background: radial-gradient(circle at 36% 36%, #f7b6c8 0 24%, #fdf3e7 25%); /* 粉色內耳 */
+    border: 3px solid #f2b8c6;
+    border-right: none;
+    border-bottom: none;
+    border-radius: 9px 0 0 0;
+    transform: rotate(45deg);
+    clip-path: polygon(0 0, 100% 0, 0 100%);
+  }
+  [data-skin="cute"] .machine::before { left: 34px; }
+  [data-skin="cute"] .machine::after { right: 34px; }
+  [data-skin="cute"] .machine-slot {
+    top: 9px;
+    background: #c98d9c;
+    box-shadow: inset 0 2px 2px rgba(0,0,0,0.25);
+  }
+  [data-skin="cute"] .card-clip { bottom: calc(100% - 13px); } /* 對齊插卡口中線（多了 3px 邊框） */
+  [data-skin="cute"] .machine-brand {
+    color: #8a4b5c;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 2px;
+  }
+  [data-skin="cute"] .machine-brand::before,
+  [data-skin="cute"] .machine-brand::after {
+    content: '♥';
+    color: #f29bb2;
+    margin: 0 8px;
+  }
+  [data-skin="cute"] .machine-brand.greeting { color: #e0556f; }
+  [data-skin="cute"] .lcd {
+    background: #f8d3dc;
+    border-color: #e9a9b9;
+    box-shadow: inset 0 3px 6px rgba(160,60,90,0.25);
+  }
+  [data-skin="cute"] .lcd::after {
+    background: repeating-linear-gradient(rgba(255,255,255,0.25) 0 1px, transparent 1px 3px);
+  }
+  [data-skin="cute"] .time {
+    color: #9b3b55;
+    text-shadow: 0 1px 0 rgba(255,255,255,0.6);
+  }
+  [data-skin="cute"] .date { color: #b5627a; }
+  [data-skin="cute"] .btn { text-shadow: 0 1px 2px rgba(0,0,0,0.18); }
+  [data-skin="cute"] .btn-in {
+    background: linear-gradient(#b5e0bb, #8fca9c);
+    box-shadow: 0 6px 0 #6ea67b, 0 8px 12px rgba(110,166,123,0.3);
+  }
+  [data-skin="cute"] .btn-out {
+    background: linear-gradient(#ffa3a3, #f47c80);
+    box-shadow: 0 6px 0 #cf5d64, 0 8px 12px rgba(207,93,100,0.3);
+  }
+  [data-skin="cute"] .btn-in:active { box-shadow: 0 1px 0 #6ea67b, 0 2px 4px rgba(110,166,123,0.3); }
+  [data-skin="cute"] .btn-out:active { box-shadow: 0 1px 0 #cf5d64, 0 2px 4px rgba(207,93,100,0.3); }
+  [data-skin="cute"] .custom-time { background: #fbe4d8; }
+  [data-skin="cute"] .custom-time-header { color: #7a4a55; }
+  [data-skin="cute"] .custom-time-header input[type="checkbox"] { accent-color: #e58fa5; }
+  [data-skin="cute"] .custom-time-body input {
+    background: #fffaf6;
+    border-color: #efc3ce;
+    color: #5a3a42;
+    color-scheme: light;
+  }
+  [data-skin="cute"] .result {
+    background: repeating-linear-gradient(#fffaf6 0 27px, #f3d6dd 27px 28px);
+    background-position: 0 22px;
+    border-color: #f0d3da;
+    color: #5a3a42;
+    font-weight: 600;
+    filter: drop-shadow(0 5px 6px rgba(214,110,140,0.18));
+  }
+  [data-skin="cute"] .result::after {
+    background:
+      linear-gradient(135deg, #fffaf6 50%, transparent 50%) 0 0 / 12px 8px repeat-x,
+      linear-gradient(225deg, #fffaf6 50%, transparent 50%) 0 0 / 12px 8px repeat-x;
+  }
+  [data-skin="cute"] .result-quote { color: #a7848c; font-weight: 400; }
+  [data-skin="cute"] .actions button { border-radius: 16px; }
+  [data-skin="cute"] .btn-line { background: #b5e0bb; color: #2f5e3a; box-shadow: 0 4px 0 #8fca9c; }
+  [data-skin="cute"] .btn-copy { background: #bcdcf3; color: #2d5878; box-shadow: 0 4px 0 #93c2e3; }
+  [data-skin="cute"] .help-btn,
+  [data-skin="cute"] .settings-btn {
+    color: #8a4b5c;
+    box-shadow: 0 0 0 2px #f2b8c6, 0 2px 8px rgba(214,110,140,0.2);
+  }
+  [data-skin="cute"] .help-close { background: #e58fa5; }
+  [data-skin="cute"] .skin-option:has(input:checked) { border-color: #e58fa5; background: #fff2f5; }
 </style>
 </head>
 <body>
 
 <div class="theme-fx" id="themeFx"></div>
 
+<button class="settings-btn" onclick="toggleSettings(true)" aria-label="設定">⚙︎</button>
 <button class="help-btn" onclick="toggleHelp(true)" aria-label="說明">?</button>
+
+<div class="help-modal" id="settingsModal" onclick="if(event.target===this)toggleSettings(false)">
+  <div class="help-content">
+    <h3>設定</h3>
+    <strong>外觀風格</strong>
+    <div class="skin-options">
+      <label class="skin-option"><input type="radio" name="skin" value="cute" onchange="setSkin(this.value)"><span class="skin-swatch cute"></span>可愛粉</label>
+      <label class="skin-option"><input type="radio" name="skin" value="classic" onchange="setSkin(this.value)"><span class="skin-swatch classic"></span>經典</label>
+    </div>
+    <button class="help-close" onclick="toggleSettings(false)">關閉</button>
+  </div>
+</div>
 
 <div class="help-modal" id="helpModal" onclick="if(event.target===this)toggleHelp(false)">
   <div class="help-content">
@@ -591,6 +779,10 @@
       <li>週末快樂：週五下班</li>
       <li>節日當天（或節日前的上班日）打卡，旁邊多蓋一個節日小印</li>
       <li>沒有節日時，打卡偶爾會有隨機彩蛋（小印、小語、彩帶）</li>
+    </ul>
+    <strong>外觀</strong>
+    <ul>
+      <li>左上角 ⚙︎ 可切換「可愛粉」（預設）或「經典」風格</li>
     </ul>
     <strong>操作</strong>
     <ul>
@@ -652,7 +844,7 @@
 </div>
 
 <script>
-const APP_VERSION = '2.4.1' // 上版時更新，並打同名 git tag（如 v2.4.0）
+const APP_VERSION = '2.5.0' // 上版時更新，並打同名 git tag（如 v2.5.0）
 document.getElementById('helpVersion').textContent = '版本 v' + APP_VERSION
 
 let lastResult = ''
@@ -870,6 +1062,19 @@ function computeClockOut(effectiveStart) {
 
 function toggleHelp(show) {
   document.getElementById('helpModal').classList.toggle('show', show)
+}
+
+function toggleSettings(show) {
+  if (show) {
+    const skin = document.documentElement.dataset.skin
+    document.querySelector('input[name="skin"][value="' + skin + '"]').checked = true
+  }
+  document.getElementById('settingsModal').classList.toggle('show', show)
+}
+
+function setSkin(skin) {
+  document.documentElement.dataset.skin = skin
+  try { localStorage.setItem('punch-skin', skin) } catch (e) {} // 存不了就只套用這次
 }
 
 function toggleCustom() {
